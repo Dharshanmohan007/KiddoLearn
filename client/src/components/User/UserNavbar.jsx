@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { LogOut, BookOpen, Flame, Sparkles, GraduationCap, Trophy } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -7,11 +7,13 @@ export const UserNavbar = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const profile = user?.profile || {};
+  const [imageError, setImageError] = useState(false);
 
   const handleLogout = () => {
     logout();
     navigate("/");
   };
+  console.log(user)
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-sky-100 shadow-xs">
@@ -43,10 +45,12 @@ export const UserNavbar = () => {
         {/* Student Profile & Logout */}
         <div className="flex items-center gap-3 sm:gap-4">
           <div className="flex items-center gap-2.5">
-            {profile.avatar ? (
+            {profile.avatar && !imageError ? (
               <img
                 src={profile.avatar}
                 alt="Avatar"
+                referrerPolicy="no-referrer"
+                onError={() => setImageError(true)}
                 className="w-9 h-9 rounded-full object-cover border-2 border-sky-300 shadow-xs"
               />
             ) : (

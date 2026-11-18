@@ -48,6 +48,7 @@ export const InstructorNavbar = () => {
               <img
                 src={profile.avatar}
                 alt="Avatar"
+                referrerPolicy="no-referrer"
                 className="w-9 h-9 rounded-full object-cover border-2 border-amber-300 shadow-xs"
               />
             ) : (
