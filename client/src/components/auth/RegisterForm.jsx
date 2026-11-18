@@ -147,8 +147,8 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
     <div className="w-full">
       {/* Header */}
       <div className="mb-5 text-center sm:text-left">
-        <h2 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">
-          Join KiddoLearn 🚀
+        <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+          Create your account
         </h2>
         <p className="mt-1 text-sm text-slate-500">
           Create your account to start learning or teaching.
@@ -385,7 +385,7 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full mt-3 py-3 px-6 rounded-xl font-bold text-white bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 active:scale-[0.99] shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          className="w-full mt-3 py-3 px-6 rounded-xl font-semibold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
         >
           {submitting ? (
             <>
@@ -425,7 +425,7 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
         <button
           type="button"
           onClick={onSwitchToLogin}
-          className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors cursor-pointer"
+          className="font-semibold text-indigo-600 hover:text-indigo-700 underline underline-offset-2 transition-colors cursor-pointer"
         >
           Sign In
         </button>

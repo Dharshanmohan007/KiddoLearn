@@ -148,8 +148,8 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Sign In</span>
         </button>
-        <h2 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">
-          {step === 1 ? "Forgot Password? 🔑" : "Create New Password 🔒"}
+        <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+          {step === 1 ? "Reset your password" : "Create a new password"}
         </h2>
         <p className="mt-1 text-sm text-slate-500">
           {step === 1
@@ -213,7 +213,7 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full mt-2 py-3.5 px-6 rounded-xl font-bold text-white bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 active:scale-[0.99] shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="w-full mt-2 py-3 px-6 rounded-xl font-semibold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {submitting ? (
               <>
@@ -343,7 +343,7 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full mt-2 py-3.5 px-6 rounded-xl font-bold text-white bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 active:scale-[0.99] shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="w-full mt-2 py-3 px-6 rounded-xl font-semibold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {submitting ? (
               <>

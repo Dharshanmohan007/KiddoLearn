@@ -96,8 +96,8 @@ export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
     <div className="w-full">
       {/* Header */}
       <div className="mb-6 text-center sm:text-left">
-        <h2 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">
-          Welcome Back! 🎒
+        <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+          Welcome back
         </h2>
         <p className="mt-1 text-sm text-slate-500">
           Enter your email and password to access your learning portal.
@@ -113,7 +113,7 @@ export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
       )}
 
       {/* Form */}
-      <form onSubmit={handleLogin} className="space-y-4">
+      <form onSubmit={handleLogin} className="space-y-5">
         {/* Email */}
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
@@ -184,7 +184,7 @@ export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full mt-2 py-2.5 px-6 rounded-xl font-bold text-white bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 active:scale-[0.99] shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          className="w-full mt-2 py-3 px-6 rounded-xl font-semibold text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-100 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
         >
           {submitting ? (
             <>
