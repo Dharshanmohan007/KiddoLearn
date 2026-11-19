@@ -1,29 +1,172 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Lexend:wght@100..900&family=Sora:wght@100..800&display=swap");
 @import "tailwindcss";
 
 @theme {
-  --font-sans:
-    "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, sans-serif;
-  --font-inter:
-    "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Lexend", ui-sans-serif, system-ui, sans-serif;
+  --font-lexend: "Lexend", ui-sans-serif, system-ui, sans-serif;
+  --font-sora: "Sora", ui-sans-serif, system-ui, sans-serif;
+  --color-indigo-50: #fff2ed;
+  --color-indigo-100: #ffe4d9;
+  --color-indigo-200: #ffc8b3;
+  --color-indigo-300: #ffa184;
+  --color-indigo-400: #ff7650;
+  --color-indigo-500: #f85a2d;
+  --color-indigo-600: #f0440a;
+  --color-indigo-700: #cf3607;
+  --color-indigo-800: #a92d0c;
+  --color-indigo-900: #89290f;
+  --color-sky-600: #3b82f6;
+  --color-sky-700: #2563eb;
 }
 
+:root {
+  color-scheme: light;
+  --app-bg: #f5f5f3;
+  --app-surface: #ffffff;
+  --app-text-primary: #17191b;
+  --app-text-secondary: #777777;
+  --app-border: #e6e6e3;
+  --app-disabled: #b8b8b5;
+  --app-accent: #f0440a;
+  --app-secondary: #292d32;
+  --color-slate-50: #f5f5f3;
+  --color-slate-100: #eeeeec;
+  --color-slate-200: #e6e6e3;
+  --color-slate-300: #d4d4d1;
+  --color-slate-400: #b8b8b5;
+  --color-slate-500: #777777;
+  --color-slate-600: #55595d;
+  --color-slate-700: #3c4146;
+  --color-slate-800: #292d32;
+  --color-slate-900: #17191b;
+  --color-slate-950: #101214;
+  --color-gray-50: #f5f5f3;
+  --color-gray-100: #eeeeec;
+  --color-gray-200: #e6e6e3;
+  --color-gray-300: #d4d4d1;
+  --color-gray-400: #b8b8b5;
+  --color-gray-500: #777777;
+  --color-gray-600: #55595d;
+  --color-gray-700: #3c4146;
+  --color-gray-800: #292d32;
+  --color-gray-900: #17191b;
+  --color-gray-950: #101214;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --app-bg: #17191b;
+  --app-surface: #292d32;
+  --app-text-primary: #ffffff;
+  --app-text-secondary: #757070;
+  --app-border: #3a3d40;
+  --app-disabled: #4a4f55;
+  --app-secondary: #292d32;
+  --color-slate-50: #292d32;
+  --color-slate-100: #303438;
+  --color-slate-200: #3a3d40;
+  --color-slate-300: #4a4f55;
+  --color-slate-400: #929292;
+  --color-slate-500: #757070;
+  --color-slate-600: #c9c9c7;
+  --color-slate-700: #e0e0de;
+  --color-slate-800: #f0f0ef;
+  --color-slate-900: #ffffff;
+  --color-slate-950: #ffffff;
+  --color-indigo-50: #39251f;
+  --color-indigo-100: #513127;
+  --color-indigo-200: #77432f;
+  --color-indigo-300: #a85731;
+  --color-indigo-400: #d66b25;
+  --color-indigo-500: #f85a2d;
+  --color-indigo-600: #f0440a;
+  --color-indigo-700: #ff8a62;
+  --color-indigo-800: #ffad91;
+  --color-indigo-900: #ffd0bf;
+  --color-gray-50: #292d32;
+  --color-gray-100: #303438;
+  --color-gray-200: #3a3d40;
+  --color-gray-300: #4a4f55;
+  --color-gray-400: #929292;
+  --color-gray-500: #757070;
+  --color-gray-600: #c9c9c7;
+  --color-gray-700: #e0e0de;
+  --color-gray-800: #f0f0ef;
+  --color-gray-900: #ffffff;
+  --color-gray-950: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  min-height: 100%;
+}
 body {
-  font-family:
-    "Inter",
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  margin: 0;
+  min-height: 100vh;
+  background: var(--app-bg);
+  color: var(--app-text-primary);
+  font-family: "Lexend", ui-sans-serif, system-ui, sans-serif;
+}
+.headfont {
+  font-family: "Sora", ui-sans-serif, system-ui, sans-serif;
+}
+h1,
+h2,
+h3,
+h4,
+.headfont {
+  font-family: "Sora", ui-sans-serif, system-ui, sans-serif;
+}
+.primarytext {
+  color: var(--app-text-primary);
+}
+.secondarytext {
+  color: var(--app-text-secondary);
+}
+.app-border {
+  border-color: var(--app-border);
 }
 #root {
-  min-height: 100vh;
   width: 100%;
   max-width: 100vw;
   overflow-x: hidden;
 }
+
+/* Semantic utility overrides for legacy surfaces that used literal white. */
+:root[data-theme="dark"] .bg-white,
+:root[data-theme="dark"] .bg-white\/95,
+:root[data-theme="dark"] .bg-white\/90 {
+  background-color: var(--app-surface);
+}
+:root[data-theme="dark"] .text-white {
+  color: #ffffff;
+}
+:root[data-theme="dark"] .border-white {
+  border-color: var(--app-border);
+}
+:root[data-theme="dark"] .bg-gradient-to-br {
+  background-image: linear-gradient(to bottom right, #17191b, #292d32, #17191b);
+}
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] select {
+  color: var(--app-text-primary);
+  background-color: #202326;
+  border-color: var(--app-border);
+}
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder {
+  color: #757070;
+}
+:root[data-theme="dark"] .hover\:bg-slate-50\/80:hover,
+:root[data-theme="dark"] .hover\:bg-slate-50:hover,
+:root[data-theme="dark"] .hover\:bg-white:hover {
+  background-color: #34383d;
+}
+
+
+/* pink shade color 757070 */

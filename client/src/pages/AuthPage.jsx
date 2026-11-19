@@ -14,22 +14,26 @@ import { useAuth } from "../context/AuthContext";
 import LoginForm from "../components/auth/LoginForm";
 import RegisterForm from "../components/auth/RegisterForm";
 import ForgotPasswordForm from "../components/auth/ForgotPasswordForm";
+import ThemeToggle from "../components/common/ThemeToggle";
 
 export const AuthPage = () => {
   // Active host view: 'login' | 'register' | 'forgot'
-  const [view, setView] = useState("login");
+  const [view, setView] = useState(() =>
+    new URLSearchParams(window.location.search).get("view") === "forgot" ? "forgot" : "login",
+  );
   const { user, token, getRoleDashboardPath } = useAuth();
   const navigate = useNavigate();
 
   // If already authenticated, redirect to appropriate dashboard
   useEffect(() => {
-    if (token && user) {
+    if (token && user && view !== "forgot") {
       navigate(getRoleDashboardPath(user), { replace: true });
     }
-  }, [token, user, navigate, getRoleDashboardPath]);
+  }, [token, user, navigate, getRoleDashboardPath, view]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-50/80 via-sky-50 to-amber-50/50 flex flex-col justify-between selection:bg-sky-500 selection:text-white">
+    <div className="min-h-screen bg-[var(--app-bg)] flex flex-col justify-between selection:bg-indigo-500 selection:text-white">
+      <div className="absolute right-4 top-4 z-10"><ThemeToggle /></div>
       {/* Main Container */}
       <main className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 py-6">
         <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">

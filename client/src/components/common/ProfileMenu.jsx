@@ -1,0 +1,76 @@
+import { useState } from "react";
+import { ChevronDown, KeyRound, LogOut, UserRound } from "lucide-react";
+
+export default function ProfileMenu({ profile = {}, role, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const name =
+    `${profile.firstName || ""} ${profile.lastName || ""}`.trim() || role;
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="flex cursor-pointer items-center gap-2 rounded-xl p-1.5 text-left transition  focus:outline-none "
+      >
+        {profile.avatar ? (
+          <img
+            src={profile.avatar}
+            alt=""
+            referrerPolicy="no-referrer"
+            className="h-9 w-9 rounded-full border border-slate-200 object-cover"
+          />
+        ) : (
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700">
+            {(profile.firstName?.[0] || role?.[0] || "U").toUpperCase()}
+          </span>
+        )}
+        <span className="hidden min-w-0 sm:flex sm:flex-col">
+          <span className="max-w-36 truncate text-xs font-bold text-slate-800">
+            {name}
+          </span>
+          <span className="text-[11px] text-slate-500">{role}</span>
+        </span>
+        <ChevronDown className={`hidden h-4 w-4 text-slate-500 transition-transform duration-200 sm:block ${open ? "rotate-180" : "rotate-0"}`} />
+      </button>
+
+      {open && (
+        <>
+          <button
+            className="fixed inset-0 z-40 cursor-default"
+            aria-label="Close profile menu"
+            onClick={() => setOpen(false)}
+          />
+          <div
+            role="menu"
+            className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl"
+          >
+            <button
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="cursor-pointer flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <UserRound className="h-4 w-4" /> Profile
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="cursor-pointer flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"
+            >
+              <KeyRound className="h-4 w-4" /> Change Password
+            </button>
+            <button
+              role="menuitem"
+              onClick={onLogout}
+              className="cursor-pointer flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-indigo-600 "
+            >
+              <LogOut className="h-4 w-4" /> Log out
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

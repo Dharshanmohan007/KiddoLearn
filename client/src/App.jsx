@@ -2,7 +2,6 @@ import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
-import { AuthProvider } from "./context/AuthContext";
 import ProtectedRoute from "./components/common/ProtectedRoute";
 
 import AuthPage from "./pages/AuthPage";
@@ -12,7 +11,7 @@ import AdminDashboard from "./pages/Admin/AdminDashboard";
 
 export default function App() {
   return (
-    <AuthProvider>
+    <>
       <ToastContainer
         position="top-right"
         autoClose={3500}
@@ -71,6 +70,6 @@ export default function App() {
         {/* Fallback route */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </AuthProvider>
+      </>
   );
 }
