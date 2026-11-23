@@ -150,9 +150,7 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
         <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
           Create your account
         </h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Create your account to start learning or teaching.
-        </p>
+
       </div>
 
       {/* Global Error Banner */}
@@ -165,14 +163,12 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
 
       {/* Role Selector Tabs */}
       <div className="mb-5">
-        <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-          I am registering as:
-        </label>
+    
         <div className="grid grid-cols-2 gap-2.5 p-1 bg-slate-100 rounded-2xl">
           <button
             type="button"
             onClick={() => setFormData((prev) => ({ ...prev, role: "user" }))}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
               formData.role === "user"
                 ? "bg-white text-sky-700 shadow-sm border border-slate-200/60"
                 : "text-slate-600 hover:text-slate-900"
@@ -185,7 +181,7 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
           <button
             type="button"
             onClick={() => setFormData((prev) => ({ ...prev, role: "instructor" }))}
-            className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
+            className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-bold text-xs sm:text-sm transition-all cursor-pointer ${
               formData.role === "instructor"
                 ? "bg-white text-amber-800 shadow-sm border border-slate-200/60"
                 : "text-slate-600 hover:text-slate-900"
@@ -196,14 +192,7 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
           </button>
         </div>
 
-        {formData.role === "instructor" && (
-          <p className="mt-2 text-xs text-amber-700 bg-amber-50 p-2.5 rounded-xl border border-amber-200 flex items-center gap-2">
-            <span className="text-base">⏳</span>
-            <span>
-              <strong>Note:</strong> Instructor registrations require Admin Approval before teaching features are activated.
-            </span>
-          </p>
-        )}
+        
       </div>
 
       {/* Form */}
@@ -404,7 +393,7 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
       </form>
 
       {/* Divider */}
-      <div className="relative my-5 text-center">
+      <div className="relative my-3 text-center">
         <div className="absolute inset-0 flex items-center">
           <div className="w-full border-t border-slate-200"></div>
         </div>
@@ -420,7 +409,7 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
       />
 
       {/* Switch to Login */}
-      <div className="mt-5 text-center text-sm text-slate-600">
+      <div className="mt-3 text-center text-sm text-slate-600">
         Already have an account?{" "}
         <button
           type="button"

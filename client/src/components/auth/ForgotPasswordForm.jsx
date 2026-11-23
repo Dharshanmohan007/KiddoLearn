@@ -20,7 +20,6 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
   const [apiError, setApiError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [devOtp, setDevOtp] = useState("");
 
   // Direct API call: Request OTP
   const handleRequestOtp = async (e) => {
@@ -56,10 +55,7 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
 
       setSuccessMsg(data.message || "OTP code sent to your email!");
       toast.success(data.message || "OTP code sent to your email!");
-      if (data.debugOtp) {
-        setDevOtp(data.debugOtp);
-        setOtp(data.debugOtp);
-      }
+      
       setStep(2);
       setErrors({});
     } catch (err) {
@@ -166,20 +162,7 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
         </div>
       )}
 
-      {/* Success Notification */}
-      {successMsg && (
-        <div className="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-start gap-2.5">
-          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600 mt-0.5" />
-          <div className="leading-snug">
-            <p>{successMsg}</p>
-            {devOtp && (
-              <p className="mt-1 text-xs text-emerald-700 font-bold">
-                (Dev mode OTP code: <span className="underline">{devOtp}</span>)
-              </p>
-            )}
-          </div>
-        </div>
-      )}
+      
 
       {/* Step 1: Request OTP Form */}
       {step === 1 && (
@@ -198,10 +181,10 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
                   if (errors.email) setErrors({});
                 }}
                 placeholder="e.g. learner@kiddolearn.com"
-                className={`w-full pl-11 pr-4 py-3 rounded-xl bg-slate-50 border text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 transition-all ${
+                className={`w-full pl-11 pr-4 py-3 rounded-xl bg-slate-50  text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none  transition-all ${
                   errors.email
                     ? "border-red-400 focus:ring-red-200"
-                    : "border-slate-200 focus:border-sky-500 focus:ring-sky-200"
+                    : ""
                 }`}
               />
             </div>
@@ -243,7 +226,7 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
                 type="button"
                 onClick={handleRequestOtp}
                 disabled={submitting}
-                className="text-xs font-bold text-sky-600 hover:text-sky-700 cursor-pointer disabled:opacity-50"
+                className="text-xs font-bold text-[#f0440a] cursor-pointer disabled:opacity-50"
               >
                 Resend OTP
               </button>
@@ -259,10 +242,10 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
                   if (errors.otp) setErrors((prev) => ({ ...prev, otp: "" }));
                 }}
                 placeholder="123456"
-                className={`w-full pl-11 pr-4 py-3 rounded-xl bg-slate-50 border text-slate-800 text-lg tracking-widest font-mono placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 transition-all ${
+                className={`w-full pl-11 pr-4 py-2 rounded-xl bg-slate-50  text-slate-800 text-lg tracking-widest font-mono placeholder-slate-400 focus:bg-white focus:outline-none  transition-all ${
                   errors.otp
                     ? "border-red-400 focus:ring-red-200"
-                    : "border-slate-200 focus:border-sky-500 focus:ring-sky-200"
+                    : ""
                 }`}
               />
             </div>
@@ -286,10 +269,10 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
                   if (errors.newPassword) setErrors((prev) => ({ ...prev, newPassword: "" }));
                 }}
                 placeholder="Min. 6 characters"
-                className={`w-full pl-11 pr-11 py-3 rounded-xl bg-slate-50 border text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 transition-all ${
+                className={`w-full pl-11 pr-11 py-3 rounded-xl bg-slate-50  text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none  transition-all ${
                   errors.newPassword
                     ? "border-red-400 focus:ring-red-200"
-                    : "border-slate-200 focus:border-sky-500 focus:ring-sky-200"
+                    : ""
                 }`}
               />
               <button
@@ -320,10 +303,10 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
                   if (errors.confirmPassword) setErrors((prev) => ({ ...prev, confirmPassword: "" }));
                 }}
                 placeholder="Re-enter new password"
-                className={`w-full pl-11 pr-11 py-3 rounded-xl bg-slate-50 border text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 transition-all ${
+                className={`w-full pl-11 pr-11 py-3 rounded-xl bg-slate-50  text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none  transition-all ${
                   errors.confirmPassword
                     ? "border-red-400 focus:ring-red-200"
-                    : "border-slate-200 focus:border-sky-500 focus:ring-sky-200"
+                    : ""
                 }`}
               />
               <button

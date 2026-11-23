@@ -117,7 +117,7 @@ export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
         {/* Email */}
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-            Email Address
+            Email Address <span className="text-[#f0440a]">*</span>
           </label>
           <div className="relative">
             <Mail className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -127,10 +127,10 @@ export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
               value={formData.email}
               onChange={handleChange}
               placeholder="e.g. learner@kiddolearn.com"
-              className={`w-full pl-11 pr-4 py-3 rounded-xl bg-slate-50 border text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 transition-all ${
+              className={`w-full pl-11 pr-4 py-3 rounded-xl ] bg-slate-50 text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none  transition-all ${
                 errors.email
                   ? "border-red-400 focus:ring-red-200"
-                  : "border-slate-200 focus:border-sky-500 focus:ring-sky-200"
+                  : "  "
               }`}
             />
           </div>
@@ -143,12 +143,12 @@ export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
-              Password
+              Password <span className="text-[#f0440a]">*</span>
             </label>
             <button
               type="button"
               onClick={onSwitchToForgot}
-              className="text-xs font-bold text-sky-600 hover:text-sky-700 transition-colors cursor-pointer"
+              className="text-xs font-bold text-[#f0440a] transition-colors cursor-pointer"
             >
               Forgot Password?
             </button>
@@ -161,10 +161,10 @@ export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
               value={formData.password}
               onChange={handleChange}
               placeholder="Enter your password"
-              className={`w-full pl-11 pr-11 py-3 rounded-xl bg-slate-50 border text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 transition-all ${
+              className={`w-full pl-11 pr-11 py-3 rounded-xl bg-slate-50  text-slate-800 text-sm placeholder-slate-400 focus:bg-white focus:outline-none  transition-all ${
                 errors.password
                   ? "border-red-400 focus:ring-red-200"
-                  : "border-slate-200 focus:border-sky-500 focus:ring-sky-200"
+                  : " "
               }`}
             />
             <button
@@ -222,7 +222,7 @@ export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
         <button
           type="button"
           onClick={onSwitchToRegister}
-          className="font-bold text-sky-600 hover:text-sky-700 underline underline-offset-2 transition-colors cursor-pointer"
+          className="font-bold text-[#f0440a] underline underline-offset-2 transition-colors cursor-pointer"
         >
           Create an Account
         </button>
