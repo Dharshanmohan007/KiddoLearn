@@ -169,7 +169,7 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
         <form onSubmit={handleRequestOtp} className="space-y-4">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              Your Registered Email
+              Your Registered Email <span className="text-[#f0440a]">*</span>
             </label>
             <div className="relative">
               <Mail className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -220,7 +220,7 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
-                6-Digit Verification Code (OTP)
+                6-Digit Verification Code (OTP) <span className="text-[#f0440a]">*</span>
               </label>
               <button
                 type="button"
@@ -257,7 +257,7 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
           {/* New Password */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              New Password
+              New Password <span className="text-[#f0440a]">*</span>
             </label>
             <div className="relative">
               <Lock className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -291,7 +291,7 @@ export const ForgotPasswordForm = ({ onSwitchToLogin }) => {
           {/* Confirm New Password */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              Confirm New Password
+              Confirm New Password <span className="text-[#f0440a]">*</span>
             </label>
             <div className="relative">
               <Lock className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
