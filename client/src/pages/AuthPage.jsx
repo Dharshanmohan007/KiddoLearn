@@ -27,7 +27,7 @@ export const AuthPage = () => {
       ? "forgot"
       : "login",
   );
-  const { user, token, getRoleDashboardPath } = useAuth();
+  const { user, token, getPostAuthPath } = useAuth();
   const navigate = useNavigate();
   const promoContent = {
     login: {
@@ -56,12 +56,12 @@ export const AuthPage = () => {
     },
   }[view];
 
-  // If already authenticated, redirect to appropriate dashboard
+  // If already authenticated, redirect to onboarding (if required) or role dashboard
   useEffect(() => {
     if (token && user && view !== "forgot") {
-      navigate(getRoleDashboardPath(user), { replace: true });
+      navigate(getPostAuthPath(user), { replace: true });
     }
-  }, [token, user, navigate, getRoleDashboardPath, view]);
+  }, [token, user, navigate, getPostAuthPath, view]);
 
   return (
     <div

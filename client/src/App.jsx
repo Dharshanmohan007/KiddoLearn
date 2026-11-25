@@ -6,7 +6,9 @@ import ProtectedRoute from "./components/common/ProtectedRoute";
 
 import AuthPage from "./pages/AuthPage";
 import UserDashboard from "./pages/User/UserDashboard";
+import UserOnboarding from "./pages/User/UserOnboarding";
 import InstructorDashboard from "./pages/Instructor/InstructorDashboard";
+import InstructorOnboarding from "./pages/Instructor/InstructorOnboarding";
 import AdminDashboard from "./pages/Admin/AdminDashboard";
 
 export default function App() {
@@ -28,6 +30,16 @@ export default function App() {
         {/* Public Host Auth Page (Login, Register, Forgot Password, Google Login) */}
         <Route path="/" element={<AuthPage />} />
 
+        {/* Student Onboarding */}
+        <Route
+          path="/student/onboarding"
+          element={
+            <ProtectedRoute allowedRoles={["user"]}>
+              <UserOnboarding />
+            </ProtectedRoute>
+          }
+        />
+
         {/* Student Learning Portal (Grade 1 - 12) */}
         <Route
           path="/student"
@@ -43,6 +55,16 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["user"]}>
               <UserDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Instructor Onboarding */}
+        <Route
+          path="/instructor/onboarding"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorOnboarding />
             </ProtectedRoute>
           }
         />

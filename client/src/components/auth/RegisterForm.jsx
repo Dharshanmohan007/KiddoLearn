@@ -20,7 +20,7 @@ import GoogleLoginButton from "./GoogleLoginButton";
 const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
 export const RegisterForm = ({ onSwitchToLogin }) => {
-  const { saveAuthSession, getRoleDashboardPath } = useAuth();
+  const { saveAuthSession, getPostAuthPath } = useAuth();
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -132,8 +132,8 @@ export const RegisterForm = ({ onSwitchToLogin }) => {
         toast.success("Account created successfully! Welcome to KiddoLearn 🚀");
       }
 
-      // Navigate to respective dashboard
-      navigate(getRoleDashboardPath(data.user));
+      // Navigate to onboarding (if required) or respective dashboard
+      navigate(getPostAuthPath(data.user));
     } catch (err) {
       const errorMsg = err.message || "Registration failed. Please check your information.";
       setApiError(errorMsg);
