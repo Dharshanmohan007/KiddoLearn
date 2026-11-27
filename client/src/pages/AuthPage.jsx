@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import LoginForm from "../components/auth/LoginForm";
 import RegisterForm from "../components/auth/RegisterForm";
 import ForgotPasswordForm from "../components/auth/ForgotPasswordForm";
@@ -28,7 +29,16 @@ export const AuthPage = () => {
       : "login",
   );
   const { user, token, getRoleDashboardPath } = useAuth();
+  const { theme } = useTheme();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = "light";
+    return () => {
+      root.dataset.theme = theme;
+    };
+  }, [theme]);
   const promoContent = {
     login: {
       image: loginIllustration,
