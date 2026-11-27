@@ -49,7 +49,7 @@ export default function WelcomeCard() {
       </div>
 
       {/* Bottom date chip */}
-      <div className="relative z-10 mt-3">
+      <div className="relative z-10 mt-2">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/80 backdrop-blur-xs">
           <span className="h-1.5 w-1.5 rounded-full bg-[#ff5a2a]" />
           {today}
