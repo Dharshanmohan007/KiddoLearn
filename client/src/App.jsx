@@ -61,7 +61,7 @@ export default function App() {
 
         {/* Super Admin Control Panel (Approvals & Management) */}
         <Route
-          path="/admin"
+          path="/admin/*"
           element={
             <ProtectedRoute allowedRoles={["admin"]}>
               <AdminDashboard />

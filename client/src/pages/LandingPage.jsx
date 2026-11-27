@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Navigate } from "react-router-dom";
 
 import AboutUs from "../components/Landing/AboutUs.jsx";
@@ -10,9 +11,19 @@ import Testimonial from "../components/Landing/Testimonial.jsx";
 import Test from "../components/Landing/test.jsx";
 import Hero from "../components/Landing/Hero.jsx";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 
 export default function LandingPage() {
   const { user, token, loading, getRoleDashboardPath } = useAuth();
+  const { theme } = useTheme();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = "light";
+    return () => {
+      root.dataset.theme = theme;
+    };
+  }, [theme]);
 
   if (loading) {
     return (
