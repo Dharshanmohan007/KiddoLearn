@@ -158,7 +158,7 @@ export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
             <span className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               {latest.students}
             </span>
-            <span className=" text-xs font-semibold text-emerald-600 sm:text-sm">
+            <span className=" text-xs font-semibold text-[#f0440a] sm:text-sm">
               {deltaPct >= 0 ? "+" : ""}
               {deltaPct.toFixed(1)}% vs last month
             </span>
