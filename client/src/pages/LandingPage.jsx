@@ -8,6 +8,7 @@ import Faq from "../components/Landing/Faq.jsx";
 import Footer from "../components/Landing/Footer.jsx";
 import Testimonial from "../components/Landing/Testimonial.jsx";
 import Test from "../components/Landing/test.jsx";
+import Hero from "../components/Landing/Hero.jsx";
 import { useAuth } from "../context/AuthContext";
 
 export default function LandingPage() {
