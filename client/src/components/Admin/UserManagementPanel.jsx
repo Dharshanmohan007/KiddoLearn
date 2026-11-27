@@ -478,7 +478,7 @@ export const UserManagementPanel = () => {
                     return (
                       <tr
                         key={u.id}
-                        className="transition-colors hover:bg-slate-50/80"
+                        className="transition-colors "
                       >
                         {/* Image & Name */}
                         <td className="py-4 px-5">
