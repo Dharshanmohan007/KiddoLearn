@@ -65,7 +65,13 @@ export const AdminDashboard = () => {
             onSearchChange={setSearchQuery}
           />
 
-          <main className="w-full h-[calc(100vh-160px)] lg:h-[calc(100vh-120px)] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm transition-colors ">
+          <main
+            className={
+              activeTab === "home" && !detailId
+                ? "w-full lg:h-[calc(100vh-120px)]"
+                : "w-full h-[calc(100vh-160px)] lg:h-[calc(100vh-120px)] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm transition-colors"
+            }
+          >
             {detailId && activeTab === "users" ? (
               <AdminInstructorDetails instructorId={detailId} />
             ) : detailId && activeTab === "user-management" ? (
