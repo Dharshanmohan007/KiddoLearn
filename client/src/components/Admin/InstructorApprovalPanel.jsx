@@ -234,7 +234,7 @@ export const InstructorApprovalPanel = () => {
 
               {/* Grid / Table View Toggle */}
               <div
-                className="flex items-center rounded-lg bg-slate-100 p-1"
+                className="flex items-center rounded-lg bg-slate-100 p-1 hidden lg:block"
                 role="group"
                 aria-label="View mode"
               >
@@ -324,12 +324,12 @@ export const InstructorApprovalPanel = () => {
                         </div>
 
                         <span
-                          className={`shrink-0 text-xs font-bold ${
+                          className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
                             isPending
-                              ? "text-amber-700"
+                              ? "text-amber-700 bg-amber-50"
                               : isApproved
-                                ? "text-emerald-700"
-                                : "text-red-700"
+                                ? "text-emerald-700 bg-emerald-50"
+                                : "text-red-700 bg-red-50"
                           }`}
                         >
                           {isPending

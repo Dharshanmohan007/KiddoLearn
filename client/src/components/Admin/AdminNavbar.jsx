@@ -51,7 +51,7 @@ export const AdminNavbar = ({ searchQuery = "", onSearchChange }) => {
           </div>
 
           {/* Dark / Light theme toggle near notification */}
-          <ThemeToggle />
+          {/* <ThemeToggle /> */}
 
           {/* Notification dropdown component */}
           <NotificationMenu />

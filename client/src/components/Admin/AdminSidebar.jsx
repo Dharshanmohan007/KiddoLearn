@@ -28,7 +28,7 @@ export default function AdminSidebar({
       {/* Desktop / Tablet floating pill sidebar (icon-only, non-expanding, hover tooltips) */}
       <aside
         aria-label="Admin navigation"
-        className="sticky top-4 hidden h-[calc(100vh-2rem)] w-16 shrink-0 flex-col items-center justify-between rounded-full border border-slate-200 bg-white py-4 shadow-sm transition-colors md:flex"
+        className="sticky top-4 z-50 hidden h-[calc(100vh-2rem)] w-16 shrink-0 flex-col items-center justify-between rounded-full border border-slate-200 bg-white py-4 shadow-sm transition-colors md:flex"
       >
         {/* Top subtle emblem */}
         <div

@@ -9,6 +9,7 @@ import AdminUserManagement from "../Admin/AdminUserManagement.jsx";
 import AdminCourses from "../Admin/AdminCourses.jsx";
 import AdminFinance from "../Admin/AdminFinance.jsx";
 import AdminInstructorDetails from "../Admin/AdminInstructorDetails.jsx";
+import AdminUserDetails from "../Admin/AdminUserDetails.jsx";
 
 const TAB_PAGES = {
   home: AdminDashboardHome,
@@ -21,7 +22,10 @@ const TAB_PAGES = {
 function getRouteInfo(pathname) {
   const segments = pathname.replace(/^\/admin\/?/, "").split("/").filter(Boolean);
   const tab = segments[0] && TAB_PAGES[segments[0]] ? segments[0] : "home";
-  const detailId = tab === "users" && segments[1] ? segments[1] : null;
+  const detailId =
+    (tab === "users" || tab === "user-management") && segments[1]
+      ? segments[1]
+      : null;
   return { tab, detailId };
 }
 
@@ -62,8 +66,10 @@ export const AdminDashboard = () => {
           />
 
           <main className="w-full h-[calc(100vh-160px)] lg:h-[calc(100vh-120px)] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm transition-colors ">
-            {detailId ? (
+            {detailId && activeTab === "users" ? (
               <AdminInstructorDetails instructorId={detailId} />
+            ) : detailId && activeTab === "user-management" ? (
+              <AdminUserDetails userId={detailId} />
             ) : (
               <ActivePage searchQuery={searchQuery} onTabChange={handleTabChange} />
             )}
