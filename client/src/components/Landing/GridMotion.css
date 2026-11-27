@@ -1,0 +1,77 @@
+.grid-motion {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+}
+
+.grid-motion__plane {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  opacity: 0;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+
+.grid-motion__row {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--gm-gap, 16px);
+  will-change: transform;
+}
+
+.grid-motion__tile {
+  position: relative;
+  width: var(--gm-tile-w, 160px);
+  height: var(--gm-tile-h, 120px);
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--gm-radius, 14px);
+  background: var(--gm-tile, #1b1922);
+  border: 1px solid var(--gm-border, rgba(255, 255, 255, 0.07));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.grid-motion__tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid rgba(255, 90, 42, calc(var(--spot, 0) * 0.55));
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 90, 42, calc(var(--spot, 0) * 0.14)),
+    transparent 70%
+  );
+}
+
+.grid-motion__tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: calc(1 - var(--gm-dim, 0.35) * (1 - var(--spot, 0)));
+  transition: filter 0.25s ease;
+}
+
+.grid-motion--gray .grid-motion__tile img {
+  filter: grayscale(calc(1 - var(--spot, 0)));
+}
+
+.grid-motion__text {
+  padding: 0 12px;
+  text-align: center;
+  font-size: var(--gm-font, 14px);
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--gm-text, rgba(255, 255, 255, 0.78));
+  opacity: calc(1 - var(--gm-dim, 0.35) * (1 - var(--spot, 0)));
+}

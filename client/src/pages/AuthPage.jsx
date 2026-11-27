@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useTheme } from "../context/ThemeContext";
 import LoginForm from "../components/auth/LoginForm";
 import RegisterForm from "../components/auth/RegisterForm";
 import ForgotPasswordForm from "../components/auth/ForgotPasswordForm";
@@ -27,8 +28,17 @@ export const AuthPage = () => {
       ? "forgot"
       : "login",
   );
-  const { user, token, getPostAuthPath } = useAuth();
+  const { user, token, getRoleDashboardPath } = useAuth();
+  const { theme } = useTheme();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = "light";
+    return () => {
+      root.dataset.theme = theme;
+    };
+  }, [theme]);
   const promoContent = {
     login: {
       image: loginIllustration,
@@ -56,12 +66,12 @@ export const AuthPage = () => {
     },
   }[view];
 
-  // If already authenticated, redirect to onboarding (if required) or role dashboard
+  // If already authenticated, redirect to appropriate dashboard
   useEffect(() => {
     if (token && user && view !== "forgot") {
-      navigate(getPostAuthPath(user), { replace: true });
+      navigate(getRoleDashboardPath(user), { replace: true });
     }
-  }, [token, user, navigate, getPostAuthPath, view]);
+  }, [token, user, navigate, getRoleDashboardPath, view]);
 
   return (
     <div

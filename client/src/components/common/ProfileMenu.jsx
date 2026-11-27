@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { ChevronDown, KeyRound, LogOut, UserRound } from "lucide-react";
 
-export default function ProfileMenu({ profile = {}, role, onLogout }) {
+export default function ProfileMenu({
+  profile = {},
+  role,
+  onLogout,
+  compact = false,
+}) {
   const [open, setOpen] = useState(false);
   const name =
     `${profile.firstName || ""} ${profile.lastName || ""}`.trim() || role;
@@ -13,27 +18,44 @@ export default function ProfileMenu({ profile = {}, role, onLogout }) {
         onClick={() => setOpen((current) => !current)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="flex cursor-pointer items-center gap-2 rounded-xl p-1.5 text-left transition  focus:outline-none "
+        aria-label={`${name} account menu`}
+        className={`flex cursor-pointer items-center text-left transition focus:outline-none ${
+          compact ? "rounded-full p-0" : "gap-2 rounded-xl p-1.5"
+        }`}
       >
         {profile.avatar ? (
           <img
             src={profile.avatar}
             alt=""
             referrerPolicy="no-referrer"
-            className="h-9 w-9 rounded-full border border-slate-200 object-cover"
+            className={`${
+              compact ? "h-10 w-10" : "h-9 w-9"
+            } rounded-full border border-slate-200 object-cover`}
           />
         ) : (
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700">
+          <span
+            className={`flex ${
+              compact ? "h-10 w-10" : "h-9 w-9"
+            } items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-indigo-700`}
+          >
             {(profile.firstName?.[0] || role?.[0] || "U").toUpperCase()}
           </span>
         )}
-        <span className="hidden min-w-0 sm:flex sm:flex-col">
-          <span className="max-w-36 truncate text-xs font-bold text-slate-800">
-            {name}
-          </span>
-          <span className="text-[11px] text-slate-500">{role}</span>
-        </span>
-        <ChevronDown className={`hidden h-4 w-4 text-slate-500 transition-transform duration-200 sm:block ${open ? "rotate-180" : "rotate-0"}`} />
+        {!compact && (
+          <>
+            <span className="hidden min-w-0 sm:flex sm:flex-col">
+              <span className="max-w-36 truncate text-xs font-bold text-slate-800">
+                {name}
+              </span>
+              <span className="text-[11px] text-slate-500">{role}</span>
+            </span>
+            <ChevronDown
+              className={`hidden h-4 w-4 text-slate-500 transition-transform duration-200 sm:block ${
+                open ? "rotate-180" : "rotate-0"
+              }`}
+            />
+          </>
+        )}
       </button>
 
       {open && (

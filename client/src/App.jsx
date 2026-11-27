@@ -6,10 +6,12 @@ import ProtectedRoute from "./components/common/ProtectedRoute";
 
 import AuthPage from "./pages/AuthPage";
 import UserDashboard from "./pages/User/UserDashboard";
+import UserCourses from "./pages/User/UserCourses";
 import UserOnboarding from "./pages/User/UserOnboarding";
 import InstructorDashboard from "./pages/Instructor/InstructorDashboard";
 import InstructorOnboarding from "./pages/Instructor/InstructorOnboarding";
 import AdminDashboard from "./pages/Admin/AdminDashboard";
+import LandingPage from "./pages/LandingPage.jsx";
 
 export default function App() {
   return (
@@ -28,7 +30,8 @@ export default function App() {
       />
       <Routes>
         {/* Public Host Auth Page (Login, Register, Forgot Password, Google Login) */}
-        <Route path="/" element={<AuthPage />} />
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/auth" element={<AuthPage />} />
 
         {/* Student Onboarding */}
         <Route
@@ -59,6 +62,16 @@ export default function App() {
           }
         />
 
+        {/* Student Courses Catalog */}
+        <Route
+          path="/student/courses"
+          element={
+            <ProtectedRoute allowedRoles={["user"]}>
+              <UserCourses />
+            </ProtectedRoute>
+          }
+        />
+
         {/* Instructor Onboarding */}
         <Route
           path="/instructor/onboarding"
@@ -81,7 +94,7 @@ export default function App() {
 
         {/* Super Admin Control Panel (Approvals & Management) */}
         <Route
-          path="/admin"
+          path="/admin/*"
           element={
             <ProtectedRoute allowedRoles={["admin"]}>
               <AdminDashboard />
