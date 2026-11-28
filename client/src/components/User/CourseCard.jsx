@@ -1,21 +1,39 @@
-import { useId } from "react";
-import { ArrowUpRight, Bookmark, Star } from "lucide-react";
+import { useId, useState } from "react";
+import { ArrowUpRight, Bookmark, CheckCircle2, Clock, Star, Users } from "lucide-react";
+
+const CUTOUT_FILLET = {
+  background:
+    "radial-gradient(circle 18px at 0 0, transparent 17.5px, var(--app-surface, #ffffff) 18px)",
+};
+
+const formatEnrolledCount = (count) => {
+  if (typeof count !== "number") return "0";
+  if (count >= 1000) {
+    return `${(count / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  }
+  return count.toLocaleString("en-IN");
+};
 
 export const CourseCard = ({
   course,
   isSaved = false,
   onToggleSave,
   onExplore,
+  learningInfo = null,
 }) => {
   const circleId = useId();
+  const [imgError, setImgError] = useState(false);
   const {
     gradeLabel,
+    duration,
     image,
     rating,
     reviewCount,
+    enrolledCount,
     title,
     description,
     fee,
+    originalFee,
     instructor,
   } = course;
 
@@ -26,142 +44,289 @@ export const CourseCard = ({
     .slice(0, 2)
     .toUpperCase();
 
+  const enrolledValue =
+    typeof enrolledCount === "number" ? enrolledCount : reviewCount;
+
+  const handleOpenDetails = () => {
+    onExplore?.(course);
+  };
+
+  const progress = learningInfo?.progress;
+  const isPurchased = Boolean(learningInfo?.isPurchased);
+
   return (
-    <article className="group flex flex-col justify-between rounded-[24px] border border-slate-100 bg-white p-3.5 shadow-xs transition-shadow duration-200 hover:shadow-md">
+    <article
+      onClick={handleOpenDetails}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handleOpenDetails();
+        }
+      }}
+      role="button"
+      tabIndex={0}
+      aria-label={`View course details for ${title}`}
+      className="group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] p-4 text-left transition-transform duration-300 hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-[#ff5a2a]/40"
+    >
       <div>
         {/* Course Cover Image */}
-        <div className="relative overflow-hidden rounded-2xl bg-slate-100">
-          <img
-            src={image}
-            alt={title}
-            className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
+        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl bg-white">
+          {!imgError && image ? (
+            <img
+              src={image}
+              alt={title}
+              onError={() => setImgError(true)}
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#0a0605] to-[#ff5a2a]/70 text-xs font-semibold text-white">
+              {gradeLabel}
+            </div>
+          )}
 
           {/* Top-left Grade Badge */}
           {gradeLabel && (
-            <span className="absolute left-2.5 top-2.5 rounded-full bg-[#22252A]/85 px-2.5 py-1 text-[11px] font-semibold tracking-tight text-white backdrop-blur-xs">
+            <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0a0605] shadow-xs">
               {gradeLabel}
             </span>
           )}
 
           {/* Top-right Save Icon Button */}
-          <button
-            type="button"
-            onClick={() => onToggleSave?.(course)}
-            aria-label={isSaved ? `Unsave ${title}` : `Save ${title}`}
-            aria-pressed={isSaved}
-            className="absolute right-2.5 top-2.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-sm transition-all hover:scale-105 hover:bg-white focus:outline-none focus:ring-2 focus:ring-[#f0440a]/30"
-          >
-            <Bookmark
-              className={`h-4 w-4 transition-colors ${
-                isSaved ? "fill-[#f0440a] text-[#f0440a]" : "text-slate-700"
-              }`}
-              strokeWidth={2}
-            />
-          </button>
+          {onToggleSave && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSave(course);
+              }}
+              aria-label={isSaved ? `Unsave ${title}` : `Save ${title}`}
+              aria-pressed={isSaved}
+              className="absolute right-2.5 top-2.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-xs transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#ff5a2a]/40"
+            >
+              <Bookmark
+                className={`h-3.5 w-3.5 transition-colors ${
+                  isSaved ? "fill-[#ff5a2a] text-[#ff5a2a]" : "text-slate-700"
+                }`}
+                strokeWidth={2}
+              />
+            </button>
+          )}
+
+          {/* Bottom-right Course Duration Pill inside Image */}
+          {duration && (
+            <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs backdrop-blur-xs">
+              <Clock className="h-3 w-3 shrink-0" />
+              {duration}
+            </span>
+          )}
         </div>
 
-        {/* Rating Row */}
-        <div className="mt-3 flex items-center gap-1.5 text-xs">
-          <span className="font-bold text-slate-900">{rating.toFixed(1)}</span>
-          <div
-            className="flex items-center gap-0.5"
-            aria-label={`Rated ${rating} out of 5`}
-          >
-            {Array.from({ length: 5 }).map((_, index) => (
-              <Star
-                key={index}
-                className={`h-3.5 w-3.5 ${
-                  index < Math.round(rating)
-                    ? "fill-amber-400 text-amber-400"
-                    : "fill-slate-200 text-slate-200"
-                }`}
-              />
-            ))}
+        {/* Rating Row + Enrolled Users Count Opposite */}
+        <div className="mt-3.5 flex items-center justify-between gap-2 text-xs">
+          <div className="flex min-w-0 items-center gap-1">
+            <span className="font-semibold text-slate-900">
+              {rating.toFixed(1)}
+            </span>
+            <div
+              className="flex items-center gap-0.5"
+              aria-label={`Rated ${rating} out of 5`}
+            >
+              {Array.from({ length: 5 }).map((_, index) => (
+                <Star
+                  key={index}
+                  className={`h-3 w-3 ${
+                    index < Math.round(rating)
+                      ? "fill-amber-400 text-amber-400"
+                      : "fill-slate-200 text-slate-200"
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="truncate text-[11px] text-slate-500">
+              ({reviewCount.toLocaleString("en-IN")})
+            </span>
           </div>
-          <span className="text-slate-400">
-            ({reviewCount.toLocaleString("en-IN")})
+
+          <span
+            title={`${enrolledValue.toLocaleString("en-IN")} students enrolled`}
+            className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-600"
+          >
+            <Users className="h-3 w-3 text-[#f0440a]" />
+            <span>{formatEnrolledCount(enrolledValue)}</span>
+            <span className="hidden 2xl:inline font-medium text-slate-500">
+              enrolled
+            </span>
           </span>
         </div>
 
-        {/* Title & Description */}
-        <h3 className="mt-1.5 line-clamp-2 text-[15px] font-bold leading-snug text-slate-900">
+        {/* Single-line Truncated Heading & Subheading */}
+        <h3 className="mt-2 truncate text-[15px] font-semibold leading-snug text-slate-900 xl:text-base">
           {title}
         </h3>
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
+        <p className="mt-1 truncate text-xs leading-relaxed text-slate-600">
           {description}
         </p>
-      </div>
 
-      <div className="mt-4">
-        {/* Bottom Fee + Slow-Motion Rotating Explore & Join Button */}
-        <div className="relative flex items-center justify-between rounded-2xl bg-[#F7F8FA] px-4 py-3">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Course Fee
-            </p>
-            <p className="mt-0.5 text-lg font-extrabold tracking-tight text-slate-900">
-              ₹{fee.toLocaleString("en-IN")}
-            </p>
-          </div>
-
-          {/* Circular Rotating Badge Button */}
-          <button
-            type="button"
-            onClick={() => onExplore?.(course)}
-            aria-label={`Explore course and join now: ${title}`}
-            className="group/btn relative -my-2 -mr-2 flex h-[68px] w-[68px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-white shadow-xs transition-transform duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#f0440a]/30"
-          >
-            {/* Slow-Motion Rotating Circular Label */}
-            <svg
-              viewBox="0 0 100 100"
-              className="animate-spin-slow h-full w-full"
-              aria-hidden="true"
-            >
-              <defs>
-                <path
-                  id={circleId}
-                  d="M 50, 50 m -38, 0 a 38,38 0 1,1 76,0 a 38,38 0 1,1 -76,0"
-                />
-              </defs>
-              <text className="fill-slate-700 text-[8.4px] font-bold uppercase tracking-[0.17em]">
-                <textPath href={`#${circleId}`} startOffset="0%">
-                  EXPLORE COURSE • JOIN NOW •
-                </textPath>
-              </text>
-            </svg>
-
-            {/* Center Orange Action Circle */}
-            <span className="absolute flex h-9 w-9 items-center justify-center rounded-full bg-[#f0440a] text-white shadow-md shadow-[#f0440a]/30 transition-colors group-hover/btn:bg-[#cf3607]">
-              <ArrowUpRight className="h-4 w-4" strokeWidth={2.5} />
-            </span>
-          </button>
-        </div>
-
-        {/* Instructor Profile, Name & Designation */}
+        {/* Author Details: Profile Image, Name & Designation */}
         {instructor && (
-          <div className="mt-3 flex items-center gap-3 border-t border-slate-100 pt-3">
+          <div className="mt-3 flex items-center gap-2.5 border-t border-slate-200/75 pt-3">
             {instructor.avatar ? (
               <img
                 src={instructor.avatar}
                 alt={instructor.name}
-                className="h-10 w-10 shrink-0 rounded-full border border-slate-200 object-cover"
+                className="h-8 w-8 shrink-0 rounded-full border border-slate-200 object-cover"
               />
             ) : (
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-[#f0440a]">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-bold text-[#f0440a]">
                 {instructorInitials}
               </span>
             )}
             <div className="min-w-0">
-              <p className="truncate text-sm font-bold leading-tight text-slate-900">
+              <p className="truncate text-xs font-bold leading-tight text-slate-900">
                 {instructor.name}
               </p>
-              <p className="mt-0.5 truncate text-xs leading-tight text-slate-500">
+              <p className="mt-0.5 truncate text-[11px] leading-tight text-slate-500">
                 {instructor.designation}
               </p>
             </div>
           </div>
         )}
+      </div>
+
+      {/* Bottom Course Amount or Watched Summary (next to rotating button) */}
+      <div className="mt-3.5 flex items-end justify-between pb-1 pr-20">
+        {learningInfo ? (
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              {isPurchased ? "Purchased" : "Learning"}
+            </p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+              {progress?.isCompleted ? (
+                <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  {progress.watchedCount}/{progress.totalCount} Watched
+                </span>
+              ) : (
+                <span className="text-sm font-bold text-slate-900">
+                  {progress?.watchedCount ?? 0}/{progress?.totalCount ?? 0}{" "}
+                  Watched{" "}
+                  <span className="text-xs font-semibold text-[#f0440a]">
+                    ({progress?.percentage ?? 0}%)
+                  </span>
+                </span>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+              Course Fee
+            </p>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-1.5">
+              {originalFee && originalFee > fee && (
+                <span className="text-xs font-medium text-slate-400 line-through">
+                  ₹{originalFee.toLocaleString("en-IN")}
+                </span>
+              )}
+              <span className="text-lg font-bold tracking-tight text-slate-900 xl:text-xl">
+                ₹{fee.toLocaleString("en-IN")}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom-right Concave Curved Cutout with Rotating Explore & Join Button */}
+      <div className="absolute bottom-0 right-0 z-10 flex h-[76px] w-[76px] items-center justify-center rounded-tl-[34px] bg-white pl-1.5 pt-1.5">
+        <span
+          aria-hidden="true"
+          style={CUTOUT_FILLET}
+          className="pointer-events-none absolute bottom-full right-0 h-[18px] w-[18px]"
+        />
+        <span
+          aria-hidden="true"
+          style={CUTOUT_FILLET}
+          className="pointer-events-none absolute bottom-0 right-full h-[18px] w-[18px]"
+        />
+
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleOpenDetails();
+          }}
+          aria-label={`Explore course details: ${title}`}
+          className="group/badge relative flex h-[62px] w-[62px] shrink-0 cursor-pointer items-center justify-center rounded-full focus:outline-none focus:ring-2 focus:ring-[#ff5a2a]/40"
+        >
+          {/* Progress Ring behind rotating button (visible in My Learning) */}
+          {progress && (
+            <svg
+              viewBox="0 0 100 100"
+              className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
+              aria-hidden="true"
+            >
+              <circle
+                cx="50"
+                cy="50"
+                r="46"
+                fill="none"
+                stroke="#e2e8f0"
+                strokeWidth="4"
+              />
+              <circle
+                cx="50"
+                cy="50"
+                r="46"
+                fill="none"
+                stroke={progress.isCompleted ? "#10b981" : "#ff5a2a"}
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray={2 * Math.PI * 46}
+                strokeDashoffset={
+                  2 * Math.PI * 46 * (1 - (progress.percentage || 0) / 100)
+                }
+              />
+            </svg>
+          )}
+
+          {/* Continuously Rotating Circular Text Ring */}
+          <svg
+            viewBox="0 0 100 100"
+            className="animate-spin-slow h-full w-full text-slate-800/75 transition-colors group-hover/badge:text-[#ff5a2a]"
+            aria-hidden="true"
+          >
+            <defs>
+              <path
+                id={circleId}
+                d="M 50, 50 m -36, 0 a 36,36 0 1,1 72,0 a 36,36 0 1,1 -72,0"
+              />
+            </defs>
+            {!progress && (
+              <circle
+                cx="50"
+                cy="50"
+                r="46"
+                fill="none"
+                stroke="currentColor"
+                strokeOpacity="0.18"
+                strokeWidth="1"
+              />
+            )}
+            <text className="fill-current text-[9.5px] font-semibold uppercase tracking-[0.21em]">
+              <textPath href={`#${circleId}`} startOffset="0%">
+                {learningInfo
+                  ? "• WATCH COURSE • CONTINUE"
+                  : "• EXPLORE COURSE • JOIN NOW"}
+              </textPath>
+            </text>
+          </svg>
+
+          {/* Center Orange Action Circle */}
+          <span className="absolute grid h-9 w-9 place-items-center rounded-full bg-[#ff5a2a] text-white shadow-[0_6px_16px_rgba(255,90,42,0.4)] transition-transform duration-300 group-hover/badge:scale-110 group-hover/badge:bg-[#0a0605]">
+            <ArrowUpRight className="h-4 w-4" strokeWidth={2.2} />
+          </span>
+        </button>
       </div>
     </article>
   );

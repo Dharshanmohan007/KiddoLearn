@@ -13,18 +13,20 @@ export const UserLayout = ({
   const handleSearchChange = controlledOnSearchChange || setInternalSearch;
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-[#F5F6F8] p-3 pb-24 sm:p-5 sm:pb-24 md:pb-5">
-      <div className="mx-auto flex min-h-[calc(100vh-2.5rem)] max-w-[1440px] gap-4 sm:gap-6">
-        {/* Left Vertical Pill Sidebar */}
+    <div className="min-h-screen bg-slate-50 p-3 pb-24 transition-colors sm:p-4 md:pb-4 lg:p-5">
+      <div className="mx-auto flex w-full max-w-[1600px] items-start gap-3 sm:gap-4 lg:gap-3">
+        {/* Left floating icon-only pill sidebar */}
         <UserSidebar />
 
-        {/* Right Column: Top Navbar + Page Content */}
-        <div className="flex min-w-0 flex-1 flex-col gap-6">
+        {/* Right main column: floating navbar + scrollable workspace */}
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
           <UserNavbar
             searchQuery={searchQuery}
             onSearchChange={handleSearchChange}
           />
-          <main className="flex-1 min-w-0">{children}</main>
+          <main className="h-[calc(100vh-160px)] w-full overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-sm transition-colors lg:h-[calc(100vh-120px)]">
+            {children}
+          </main>
         </div>
       </div>
     </div>

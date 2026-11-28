@@ -1,7 +1,32 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Bell, Search, Sparkles } from "lucide-react";
+import { Search } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import NotificationMenu from "../common/NotificationMenu";
 import ProfileMenu from "../common/ProfileMenu";
+
+const STUDENT_NOTIFICATIONS = [
+  {
+    id: "sn1",
+    title: "New Physics module available",
+    message: "Visual derivations for Laws of Motion are ready to explore.",
+    time: "5 min ago",
+    read: false,
+  },
+  {
+    id: "sn2",
+    title: "Weekly Algebra practice quiz",
+    message: "Complete 15 timed questions to boost your mastery score.",
+    time: "1 hour ago",
+    read: false,
+  },
+  {
+    id: "sn3",
+    title: "Live doubt session reminder",
+    message: "Join Arjun Mehta today at 6:00 PM IST for trigonometry Q&A.",
+    time: "3 hours ago",
+    read: true,
+  },
+];
 
 export const UserNavbar = ({ searchQuery = "", onSearchChange }) => {
   const { user, logout } = useAuth();
@@ -18,15 +43,17 @@ export const UserNavbar = ({ searchQuery = "", onSearchChange }) => {
     e.preventDefault();
     if (location.pathname !== "/student/courses") {
       const q = searchQuery.trim();
-      navigate(q ? `/student/courses?q=${encodeURIComponent(q)}` : "/student/courses");
+      navigate(
+        q ? `/student/courses?q=${encodeURIComponent(q)}` : "/student/courses"
+      );
     }
   };
 
   return (
-    <header className="w-full">
-      <div className="flex h-16 items-center justify-between gap-3 rounded-full border border-slate-100 bg-white px-4 shadow-xs sm:px-6">
-        {/* Brand Mark */}
-        <Link to="/student" className="flex shrink-0 items-center gap-2.5 group">
+    <header className="sticky top-4 z-30 w-full rounded-2xl border border-slate-200 bg-white px-4 shadow-sm transition-colors sm:px-6">
+      <div className="flex h-16 items-center justify-between gap-3 sm:gap-4">
+        {/* Left: Brand */}
+        <Link to="/student" className="group flex shrink-0 items-center gap-2.5">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -45,49 +72,36 @@ export const UserNavbar = ({ searchQuery = "", onSearchChange }) => {
           </span>
         </Link>
 
-        {/* Centered Search Course Pill */}
-        <form
-          onSubmit={handleSearchSubmit}
-          className="hidden max-w-md flex-1 sm:flex"
-          role="search"
-        >
-          <div className="flex h-10 w-full items-center gap-2.5 rounded-full border border-slate-200 bg-white px-4 transition-colors focus-within:border-[#f0440a]">
-            <Search className="h-4 w-4 shrink-0 text-slate-400" />
+        {/* Right: Search + Notification + Profile */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Search pill */}
+          <form
+            onSubmit={handleSearchSubmit}
+            className="relative hidden sm:block"
+            role="search"
+          >
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange?.(e.target.value)}
-              placeholder="Search Course"
+              placeholder="Search Course..."
               aria-label="Search Course"
-              className="w-full bg-transparent text-sm text-slate-800 placeholder-slate-400 focus:outline-none"
+              className="h-10 w-44 rounded-full border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#f0440a] focus:outline-none md:w-64 lg:w-80"
             />
-          </div>
-        </form>
+          </form>
 
-        {/* Right Action Icons + Profile Avatar */}
-        <div className="flex shrink-0 items-center gap-2.5">
-          <button
-            type="button"
-            aria-label="Quick recommendations"
-            onClick={() => navigate("/student/courses")}
-            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
-          >
-            <Sparkles className="h-[17px] w-[17px]" strokeWidth={1.9} />
-          </button>
+          {/* Notification dropdown */}
+          <NotificationMenu notifications={STUDENT_NOTIFICATIONS} />
 
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
-          >
-            <Bell className="h-[17px] w-[17px]" strokeWidth={1.9} />
-          </button>
-
+          {/* Student profile menu (avatar, name & role matching admin navbar) */}
           <ProfileMenu
             profile={profile}
             role="Student"
             onLogout={handleLogout}
-            compact
           />
         </div>
       </div>

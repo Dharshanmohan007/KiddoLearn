@@ -1,10 +1,13 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
+  BookOpen,
+  GraduationCap,
   Heart,
   Home,
   LayoutGrid,
   LogOut,
   MessageSquare,
+  Power,
   Scan,
   Users,
 } from "lucide-react";
@@ -24,6 +27,13 @@ const NAV_ITEMS = [
     to: "/student/courses",
     matchPaths: ["/student/courses"],
     icon: LayoutGrid,
+  },
+  {
+    id: "my-learning",
+    label: "My Learning",
+    to: "/student/my-learning",
+    matchPaths: ["/student/my-learning"],
+    icon: BookOpen,
   },
   {
     id: "explore",
@@ -74,85 +84,107 @@ export const UserSidebar = () => {
     }
     if (item.id === "courses") {
       return (
-        location.pathname === "/student/courses" &&
+        location.pathname.startsWith("/student/courses") &&
         new URLSearchParams(location.search).get("saved") !== "true"
       );
+    }
+    if (item.id === "my-learning") {
+      return location.pathname.startsWith("/student/my-learning");
     }
     return item.matchPaths.includes(location.pathname);
   };
 
+  const mobileNavItems = [
+    NAV_ITEMS[0],
+    NAV_ITEMS[1],
+    NAV_ITEMS[2],
+    NAV_ITEMS[6],
+  ];
+
   return (
     <>
-      {/* Desktop / Tablet Vertical Floating Pill Sidebar */}
+      {/* Desktop / Tablet floating pill sidebar (icon-only, non-expanding, hover tooltips) */}
       <aside
         aria-label="Student navigation"
-        className="hidden md:flex md:w-[64px] md:shrink-0 md:flex-col md:items-center md:justify-between md:rounded-full md:border md:border-slate-100 md:bg-white md:py-4 md:shadow-xs"
+        className="sticky top-4 z-50 hidden h-[calc(100vh-2rem)] w-16 shrink-0 flex-col items-center justify-between rounded-full border border-slate-200 bg-white py-4 shadow-sm transition-colors md:flex"
       >
-        {/* Top neutral emblem */}
-        <div className="flex flex-col items-center gap-6">
-          <div
-            aria-hidden="true"
-            className="h-9 w-9 rounded-full bg-[#ECEEEF]"
-          />
+        {/* Top subtle emblem */}
+        <div
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-500"
+          title="Student Portal"
+        >
+          <GraduationCap className="h-5 w-5" />
+        </div>
 
-          <nav className="flex flex-col items-center gap-3">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const active = isItemActive(item);
-              const baseClass = `flex h-10 w-10 items-center justify-center rounded-full transition-all duration-150 cursor-pointer ${
-                active
-                  ? "bg-[#f0440a] text-white shadow-md shadow-[#f0440a]/30"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`;
+        {/* Center nav links (icon-only + hover tooltip) */}
+        <nav className="flex flex-col items-center gap-2.5 lg:gap-3">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = isItemActive(item);
+            const baseClass = `flex h-10 w-10 lg:h-11 lg:w-11 cursor-pointer items-center justify-center rounded-full transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              active
+                ? "bg-[#f0440a] text-white shadow-[0_8px_20px_rgba(240,68,10,0.35)]"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`;
 
-              if (item.to) {
-                return (
+            return (
+              <div key={item.id} className="group relative flex items-center">
+                {item.to ? (
                   <Link
-                    key={item.id}
                     to={item.to}
-                    title={item.label}
                     aria-label={item.label}
                     aria-current={active ? "page" : undefined}
                     className={baseClass}
                   >
                     <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
                   </Link>
-                );
-              }
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={item.label}
+                    className={baseClass}
+                  >
+                    <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
+                  </button>
+                )}
 
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  title={item.label}
-                  aria-label={item.label}
-                  className={baseClass}
+                {/* Hover tooltip */}
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-all duration-150 translate-x-[-4px] group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100"
                 >
-                  <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+                  {item.label}
+                </span>
+              </div>
+            );
+          })}
+        </nav>
 
-        {/* Bottom Logout Action */}
-        <button
-          type="button"
-          onClick={handleLogout}
-          title="Log out"
-          aria-label="Log out"
-          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-red-50 hover:text-[#f0440a]"
-        >
-          <LogOut className="h-[18px] w-[18px]" strokeWidth={2} />
-        </button>
+        {/* Bottom logout button */}
+        <div className="group relative flex items-center">
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Log out"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-indigo-50 hover:text-[#f0440a] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <LogOut className="h-[18px] w-[18px]" strokeWidth={2} />
+          </button>
+          <span
+            role="tooltip"
+            className="pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-all duration-150 translate-x-[-4px] group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100"
+          >
+            Log out
+          </span>
+        </div>
       </aside>
 
-      {/* Mobile Bottom Floating Pill Bar */}
+      {/* Mobile floating bottom pill navigation */}
       <nav
         aria-label="Mobile student navigation"
-        className="fixed inset-x-4 bottom-4 z-40 flex items-center justify-around rounded-full border border-slate-200 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-md md:hidden"
+        className="fixed inset-x-4 bottom-4 z-40 flex items-center justify-around rounded-full border border-slate-200 bg-white px-3 py-2 shadow-lg md:hidden"
       >
-        {NAV_ITEMS.slice(0, 2).concat(NAV_ITEMS[5]).map((item) => {
+        {mobileNavItems.map((item) => {
           const Icon = item.icon;
           const active = isItemActive(item);
           return (
@@ -160,10 +192,11 @@ export const UserSidebar = () => {
               key={item.id}
               to={item.to || "/student"}
               aria-label={item.label}
-              className={`flex h-10 w-10 items-center justify-center rounded-full transition-all ${
+              aria-current={active ? "page" : undefined}
+              className={`flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-all ${
                 active
-                  ? "bg-[#f0440a] text-white shadow-sm shadow-[#f0440a]/25"
-                  : "text-slate-600 hover:bg-slate-100"
+                  ? "bg-[#f0440a] text-white shadow-md shadow-indigo-900/20"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               }`}
             >
               <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
@@ -174,9 +207,9 @@ export const UserSidebar = () => {
           type="button"
           onClick={handleLogout}
           aria-label="Log out"
-          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full text-slate-600 hover:bg-red-50 hover:text-[#f0440a]"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-[#f0440a]/20 text-[#f0440a] transition-colors hover:bg-indigo-50"
         >
-          <LogOut className="h-[18px] w-[18px]" strokeWidth={2} />
+          <Power className="h-[18px] w-[18px]" strokeWidth={2} />
         </button>
       </nav>
     </>

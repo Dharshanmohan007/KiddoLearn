@@ -1,111 +1,60 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import { BookOpen, Star, X } from "lucide-react";
+import { BookOpen, Search, Sparkles } from "lucide-react";
 import UserLayout from "../../components/User/UserLayout";
 import CourseCard from "../../components/User/CourseCard";
 import { useAuth } from "../../context/AuthContext";
-import scienceImg from "../../assets/courses/science-explorers.jpg";
-import algebraImg from "../../assets/courses/board-exam-mastery.jpg";
-import seniorImg from "../../assets/courses/senior-physics-calculus.jpg";
-import suryaAvatar from "../../assets/instructors/surya-chandran.jpg";
-import arjunAvatar from "../../assets/instructors/arjun-mehta.jpg";
-import ananyaAvatar from "../../assets/instructors/ananya-iyer.jpg";
+import { COURSES } from "../../data/coursesData";
+import {
+  getSavedCourseIds,
+  getStudentOnboardingInfo,
+  partitionSuggestedAndRelated,
+  toggleSavedCourseId,
+} from "../../services/learningService";
 
-const SAVED_STORAGE_KEY = "kiddo_saved_courses";
-
-const COURSES = [
-  {
-    id: "science-explorers",
-    gradeLabel: "Std 6 - 8",
-    image: scienceImg,
-    rating: 4.7,
-    reviewCount: 8910,
-    title: "Science Explorers: Physics & Living World",
-    description:
-      "Clear concept breakdowns, animated experiments, and chapter-end quizzes...",
-    fee: 699,
-    instructor: {
-      name: "Surya Chandran",
-      designation: "Senior Science Educator",
-      avatar: suryaAvatar,
-    },
-  },
-  {
-    id: "board-exam-mastery",
-    gradeLabel: "Std 9 - 10",
-    image: algebraImg,
-    rating: 4.9,
-    reviewCount: 15724,
-    title: "Board Exam Mastery: Algebra & Trigonometry",
-    description:
-      "Step-by-step problem solving, timed mock tests, and live doubt sessions for high-...",
-    fee: 899,
-    instructor: {
-      name: "Arjun Mehta",
-      designation: "Mathematics Lead Mentor",
-      avatar: arjunAvatar,
-    },
-  },
-  {
-    id: "senior-physics-calculus",
-    gradeLabel: "Std 11 - 12",
-    image: seniorImg,
-    rating: 4.8,
-    reviewCount: 6340,
-    title: "Senior Secondary Physics & Calculus",
-    description:
-      "Deep conceptual clarity with visual derivations, solved numericals, and...",
-    fee: 1199,
-    instructor: {
-      name: "Ananya Iyer",
-      designation: "Physics & Calculus Faculty",
-      avatar: ananyaAvatar,
-    },
-  },
+const FILTER_TABS = [
+  { id: "all", label: "All" },
+  { id: "Mathematics", label: "Maths" },
+  { id: "Science", label: "Science" },
+  { id: "English", label: "English" },
+  { id: "Coding & Logic", label: "Coding & Logic" },
 ];
-
-const readSavedIds = () => {
-  try {
-    const raw = localStorage.getItem(SAVED_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-};
 
 export const UserCourses = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
-  const [savedIds, setSavedIds] = useState(readSavedIds);
-  const [selectedCourse, setSelectedCourse] = useState(null);
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [savedIds, setSavedIds] = useState(getSavedCourseIds);
 
   const showSavedOnly = searchParams.get("saved") === "true";
   const firstName = user?.profile?.firstName || "Learner";
 
+  const onboardingInfo = useMemo(
+    () => getStudentOnboardingInfo(user),
+    [user]
+  );
+
   const handleToggleSave = (course) => {
-    setSavedIds((prev) => {
-      const exists = prev.includes(course.id);
-      const next = exists
-        ? prev.filter((id) => id !== course.id)
-        : [...prev, course.id];
-      try {
-        localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
-      }
-      toast.success(
-        exists
-          ? `Removed "${course.title}" from saved courses`
-          : `Saved "${course.title}"`
-      );
-      return next;
+    const { next, isSaved } = toggleSavedCourseId(course.id);
+    setSavedIds(next);
+    toast.success(
+      isSaved
+        ? `Saved "${course.title}"`
+        : `Removed "${course.title}" from saved courses`
+    );
+  };
+
+  const handleExploreCourse = (course) => {
+    navigate(`/student/courses/${course.id}`, {
+      state: { course, fromSaved: showSavedOnly },
     });
   };
 
-  const filteredCourses = useMemo(() => {
+  // Pool after saved & search filters (used for accurate filter tab counts)
+  const searchFilteredPool = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return COURSES.filter((course) => {
       if (showSavedOnly && !savedIds.includes(course.id)) {
@@ -116,157 +65,209 @@ export const UserCourses = () => {
         course.title.toLowerCase().includes(query) ||
         course.description.toLowerCase().includes(query) ||
         course.gradeLabel.toLowerCase().includes(query) ||
+        course.category?.toLowerCase().includes(query) ||
         course.instructor?.name.toLowerCase().includes(query) ||
         course.instructor?.designation.toLowerCase().includes(query)
       );
     });
   }, [searchQuery, showSavedOnly, savedIds]);
 
+  const categoryCounts = useMemo(() => {
+    const counts = { all: searchFilteredPool.length };
+    FILTER_TABS.forEach((tab) => {
+      if (tab.id !== "all") {
+        counts[tab.id] = searchFilteredPool.filter(
+          (course) => course.category === tab.id
+        ).length;
+      }
+    });
+    return counts;
+  }, [searchFilteredPool]);
+
+  const filteredCourses = useMemo(() => {
+    if (categoryFilter === "all") return searchFilteredPool;
+    return searchFilteredPool.filter(
+      (course) => course.category === categoryFilter
+    );
+  }, [searchFilteredPool, categoryFilter]);
+
+  const { suggested: suggestedCourses, related: relatedCourses } = useMemo(
+    () => partitionSuggestedAndRelated(filteredCourses, onboardingInfo, 4),
+    [filteredCourses, onboardingInfo]
+  );
+
   return (
     <UserLayout searchQuery={searchQuery} onSearchChange={setSearchQuery}>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-          <div>
-            <h1 className="headfont text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-              {showSavedOnly ? "Saved Courses" : `Good Morning, ${firstName}! 👋`}
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              {showSavedOnly
-                ? "Your bookmarked courses ready to explore anytime."
-                : "Explore courses designed to help you learn faster and master every topic."}
-            </p>
-          </div>
-
-          {showSavedOnly && (
-            <button
-              type="button"
-              onClick={() => setSearchParams({})}
-              className="self-start rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 cursor-pointer"
-            >
-              Show All Courses
-            </button>
-          )}
-        </div>
-
-        {/* Courses Grid */}
-        {filteredCourses.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-3xl border border-slate-100 bg-white px-6 py-16 text-center">
-            <BookOpen className="h-10 w-10 text-slate-300" />
-            <h2 className="mt-3 text-base font-bold text-slate-900">
-              No courses found
-            </h2>
-            <p className="mt-1 max-w-sm text-xs text-slate-500">
-              {showSavedOnly
-                ? "Click the save icon on any course card to bookmark it here."
-                : "Try searching with a different keyword, grade level, or instructor."}
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredCourses.map((course) => (
-              <CourseCard
-                key={course.id}
-                course={course}
-                isSaved={savedIds.includes(course.id)}
-                onToggleSave={handleToggleSave}
-                onExplore={setSelectedCourse}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Course Preview / Join Modal */}
-      {selectedCourse && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[2px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="course-modal-title"
-        >
-          <div className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl">
-            <div className="relative">
-              <img
-                src={selectedCourse.image}
-                alt={selectedCourse.title}
-                className="h-52 w-full object-cover"
-              />
-              <button
-                type="button"
-                onClick={() => setSelectedCourse(null)}
-                aria-label="Close course preview"
-                className="absolute right-3 top-3 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-sm hover:bg-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 p-6">
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full bg-[#22252A] px-3 py-1 text-xs font-semibold text-white">
-                  {selectedCourse.gradeLabel}
-                </span>
-                <span className="flex items-center gap-1 text-xs font-bold text-slate-800">
-                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                  {selectedCourse.rating.toFixed(1)} (
-                  {selectedCourse.reviewCount.toLocaleString("en-IN")})
-                </span>
+      <div className="flex h-full flex-col">
+        <div className="flex flex-1 flex-col overflow-hidden bg-white">
+          {/* Fixed Header + Search & Filters Toolbar (compact spacing, does not scroll) */}
+          <div className="shrink-0 flex flex-col gap-2.5 border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
+            {/* Row 1: Greeting Title & Subtitle */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h1 className="headfont text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                  {showSavedOnly
+                    ? "Saved Courses"
+                    : `Good Morning, ${firstName}! 👋`}
+                </h1>
+                <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+                  {showSavedOnly
+                    ? "Your bookmarked courses ready to explore anytime."
+                    : "Explore courses designed to help you learn faster and master every topic."}
+                </p>
               </div>
 
-              <h2
-                id="course-modal-title"
-                className="headfont text-xl font-bold text-slate-900"
-              >
-                {selectedCourse.title}
-              </h2>
-              <p className="text-sm leading-relaxed text-slate-600">
-                {selectedCourse.description}
-              </p>
-
-              {selectedCourse.instructor && (
-                <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3">
-                  <img
-                    src={selectedCourse.instructor.avatar}
-                    alt={selectedCourse.instructor.name}
-                    className="h-10 w-10 rounded-full border border-slate-200 object-cover"
-                  />
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">
-                      {selectedCourse.instructor.name}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {selectedCourse.instructor.designation}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between pt-2">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Course Fee
-                  </p>
-                  <p className="text-xl font-extrabold text-slate-900">
-                    ₹{selectedCourse.fee.toLocaleString("en-IN")}
-                  </p>
-                </div>
-
+              {showSavedOnly && (
                 <button
                   type="button"
-                  onClick={() => {
-                    toast.success(`Enrolled in "${selectedCourse.title}"!`);
-                    setSelectedCourse(null);
-                  }}
-                  className="cursor-pointer rounded-full bg-[#f0440a] px-6 py-3 text-sm font-semibold text-white shadow-md shadow-[#f0440a]/25 transition hover:bg-[#cf3607]"
+                  onClick={() => setSearchParams({})}
+                  className="cursor-pointer rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
                 >
-                  Join Now
+                  Show All Courses
                 </button>
+              )}
+            </div>
+
+            {/* Row 2: Search (left) & Category Filter Tabs (right) */}
+            <div className="flex w-full flex-col justify-between gap-2.5 md:flex-row md:items-center">
+              {/* Search Bar */}
+              <div className="relative min-w-0 flex-1 md:max-w-sm">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  placeholder="Search courses, standard, or mentor..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Filter courses"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-[#f0440a] focus:bg-white"
+                />
+              </div>
+
+              {/* Filter Tabs */}
+              <div className="flex max-w-full items-center overflow-x-auto rounded-lg bg-slate-100 p-1">
+                {FILTER_TABS.map((tab) => {
+                  const isActive = categoryFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setCategoryFilter(tab.id)}
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all sm:px-3 ${
+                        isActive
+                          ? "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-500 hover:text-slate-900"
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span
+                        className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-bold ${
+                          isActive
+                            ? "bg-indigo-50 text-[#f0440a]"
+                            : "bg-slate-200/80 text-slate-600"
+                        }`}
+                      >
+                        {categoryCounts[tab.id] ?? 0}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
+
+          {/* Scrollable Cards Area ONLY */}
+          <div className="flex-1 overflow-y-auto px-4 pt-2.5 pb-4 sm:px-5 sm:pt-3 sm:pb-5">
+            {filteredCourses.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] px-6 py-16 text-center">
+                <BookOpen className="h-10 w-10 text-slate-300" />
+                <h2 className="mt-3 text-base font-bold text-slate-900">
+                  No courses found
+                </h2>
+                <p className="mt-1 max-w-sm text-xs text-slate-500">
+                  {showSavedOnly
+                    ? "Click the save icon on any course card to bookmark it here."
+                    : "Try searching with a different keyword, grade level, or filter."}
+                </p>
+              </div>
+            ) : showSavedOnly ? (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:gap-5">
+                {filteredCourses.map((course) => (
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    isSaved={savedIds.includes(course.id)}
+                    onToggleSave={handleToggleSave}
+                    onExplore={handleExploreCourse}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {/* Row 1: Suggested Courses (from user onboarding class) */}
+                <div>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <h2 className="headfont text-base font-bold text-slate-900 sm:text-lg">
+                        Suggested Courses
+                      </h2>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-[#f0440a]">
+                        <Sparkles className="h-3 w-3" />
+                        {onboardingInfo.gradeLabel
+                          ? `For ${onboardingInfo.gradeLabel}`
+                          : "Recommended"}
+                      </span>
+                    </div>
+                    <span className="text-xs font-medium text-slate-400">
+                      Tailored to your class profile
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:gap-5">
+                    {suggestedCourses.map((course) => (
+                      <CourseCard
+                        key={course.id}
+                        course={course}
+                        isSaved={savedIds.includes(course.id)}
+                        onToggleSave={handleToggleSave}
+                        onExplore={handleExploreCourse}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {/* Next Rows: Related Courses */}
+                {relatedCourses.length > 0 && (
+                  <div>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="headfont text-base font-bold text-slate-900 sm:text-lg">
+                        Related Courses
+                      </h2>
+                      <span className="text-xs font-semibold text-slate-500">
+                        {relatedCourses.length} courses
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:gap-5">
+                      {relatedCourses.map((course) => (
+                        <CourseCard
+                          key={course.id}
+                          course={course}
+                          isSaved={savedIds.includes(course.id)}
+                          onToggleSave={handleToggleSave}
+                          onExplore={handleExploreCourse}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </UserLayout>
   );
 };

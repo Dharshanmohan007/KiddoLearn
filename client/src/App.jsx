@@ -1,4 +1,3 @@
-import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -7,6 +6,8 @@ import ProtectedRoute from "./components/common/ProtectedRoute";
 import AuthPage from "./pages/AuthPage";
 import UserDashboard from "./pages/User/UserDashboard";
 import UserCourses from "./pages/User/UserCourses";
+import UserCourseDetails from "./pages/User/UserCourseDetails";
+import UserMyLearning from "./pages/User/UserMyLearning";
 import UserOnboarding from "./pages/User/UserOnboarding";
 import InstructorDashboard from "./pages/Instructor/InstructorDashboard";
 import InstructorOnboarding from "./pages/Instructor/InstructorOnboarding";
@@ -68,6 +69,32 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["user"]}>
               <UserCourses />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/courses/:courseId"
+          element={
+            <ProtectedRoute allowedRoles={["user"]}>
+              <UserCourseDetails />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Student My Learning (Purchased & Watched Courses) */}
+        <Route
+          path="/student/my-learning"
+          element={
+            <ProtectedRoute allowedRoles={["user"]}>
+              <UserMyLearning />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/my-learning/:courseId"
+          element={
+            <ProtectedRoute allowedRoles={["user"]}>
+              <UserCourseDetails />
             </ProtectedRoute>
           }
         />

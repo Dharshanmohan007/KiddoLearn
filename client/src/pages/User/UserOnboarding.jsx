@@ -5,6 +5,7 @@ import OnboardingFlow from "../../components/common/onboarding/OnboardingFlow";
 import SucessPopup from "../../components/common/SucessPopup";
 import userOnboardingConfig from "../../config/onboarding/userOnboarding";
 import { submitStudentOnboarding } from "../../services/onboardingService";
+import { cacheStudentOnboarding } from "../../services/learningService";
 import { useAuth } from "../../context/AuthContext";
 
 export const UserOnboarding = () => {
@@ -24,13 +25,21 @@ export const UserOnboarding = () => {
     }
   };
 
-  const handleSuccess = async (response) => {
+  const handleSuccess = async (response, payload) => {
     toast.success(
       response?.message || "Your learning preferences have been saved!"
     );
 
+    cacheStudentOnboarding(response?.user || user, payload);
+
     if (response?.user) {
-      setUser(response.user);
+      setUser({
+        ...response.user,
+        profile: {
+          ...response.user.profile,
+          grade: response.user.profile?.grade || payload?.grade,
+        },
+      });
     } else if (user) {
       setUser((prev) =>
         prev
@@ -38,6 +47,10 @@ export const UserOnboarding = () => {
               ...prev,
               isOnboarded: true,
               onboardingCompleted: true,
+              profile: {
+                ...prev.profile,
+                grade: prev.profile?.grade || payload?.grade,
+              },
             }
           : prev
       );
