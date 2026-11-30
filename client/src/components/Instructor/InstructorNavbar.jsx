@@ -1,13 +1,35 @@
-import React from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Briefcase } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import ThemeToggle from "../common/ThemeToggle";
-import ProfileMenu from "../common/ProfileMenu";
+import PortalNavbar from "../common/PortalNavbar";
 
-export const InstructorNavbar = () => {
+const INSTRUCTOR_NOTIFICATIONS = [
+  {
+    id: "in1",
+    title: "New student enrollment",
+    message: "14 students joined your Board Exam Mastery batch today.",
+    time: "8 min ago",
+    read: false,
+  },
+  {
+    id: "in2",
+    title: "Lesson video published",
+    message: "Trigonometric Identities walkthrough is now live for learners.",
+    time: "1 hour ago",
+    read: false,
+  },
+  {
+    id: "in3",
+    title: "Weekly educator summary",
+    message: "Your courses maintained a 4.8 average rating this week.",
+    time: "Yesterday",
+    read: true,
+  },
+];
+
+export const InstructorNavbar = ({ searchQuery = "", onSearchChange }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const profile = user?.profile || {};
 
   const handleLogout = () => {
@@ -15,37 +37,31 @@ export const InstructorNavbar = () => {
     navigate("/");
   };
 
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    if (location.pathname !== "/instructor/courses") {
+      const q = searchQuery.trim();
+      navigate(
+        q
+          ? `/instructor/courses?q=${encodeURIComponent(q)}`
+          : "/instructor/courses"
+      );
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Instructor portal branding */}
-        <div className="flex items-center gap-3">
-          <Link to="/instructor" className="flex items-center gap-2.5 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-900/15 transition-transform group-hover:scale-105">
-              <Briefcase className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-black text-xl text-slate-800 tracking-tight">
-                  Kiddo<span className="text-indigo-600">Learn</span>
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 font-medium -mt-0.5">
-                Educator portal
-              </p>
-            </div>
-          </Link>
-        </div>
-
-
-
-        {/* Instructor Profile & Logout */}
-        <div className="flex items-center gap-3 sm:gap-4">
-          <ThemeToggle />
-          <ProfileMenu profile={profile} role="Instructor" onLogout={handleLogout} />
-        </div>
-      </div>
-    </header>
+    <PortalNavbar
+      brandTo="/instructor"
+      searchQuery={searchQuery}
+      onSearchChange={onSearchChange}
+      onSearchSubmit={handleSearchSubmit}
+      searchPlaceholder="Search Courses..."
+      searchAriaLabel="Search Instructor Courses"
+      notifications={INSTRUCTOR_NOTIFICATIONS}
+      profile={profile}
+      role="Instructor"
+      onLogout={handleLogout}
+    />
   );
 };
 

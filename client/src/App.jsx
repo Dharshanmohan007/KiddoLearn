@@ -10,6 +10,9 @@ import UserCourseDetails from "./pages/User/UserCourseDetails";
 import UserMyLearning from "./pages/User/UserMyLearning";
 import UserOnboarding from "./pages/User/UserOnboarding";
 import InstructorDashboard from "./pages/Instructor/InstructorDashboard";
+import InstructorCourses from "./pages/Instructor/InstructorCourses";
+import InstructorCourseDetails from "./pages/Instructor/InstructorCourseDetails";
+import InstructorManageCourses from "./pages/Instructor/InstructorManageCourses";
 import InstructorOnboarding from "./pages/Instructor/InstructorOnboarding";
 import AdminDashboard from "./pages/Admin/AdminDashboard";
 import LandingPage from "./pages/LandingPage.jsx";
@@ -109,12 +112,44 @@ export default function App() {
           }
         />
 
-        {/* Instructor Studio (With Waiting For Admin Approval Popup if unverified) */}
+        {/* Instructor Studio (Home, Uploaded Courses, Course Details, Upload & Manage) */}
         <Route
           path="/instructor"
           element={
             <ProtectedRoute allowedRoles={["instructor"]}>
               <InstructorDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor/courses"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorCourses />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor/courses/:courseId"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorCourseDetails />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor/manage"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorManageCourses />
             </ProtectedRoute>
           }
         />
