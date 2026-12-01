@@ -1,6 +1,12 @@
+import React from "react";
+import CourseManagementPanel from "../../components/Admin/CourseManagementPanel";
+
 export const AdminCourses = () => {
-    return (
-        <>Courses</>
-    )
+  return (
+    <div className="h-full">
+      <CourseManagementPanel />
+    </div>
+  );
 };
+
 export default AdminCourses;
