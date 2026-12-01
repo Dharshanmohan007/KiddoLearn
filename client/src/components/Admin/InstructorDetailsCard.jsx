@@ -101,19 +101,12 @@ export default function InstructorDetailsCard({
 
   return (
     <div className="min-w-0 space-y-3">
-      {/* 1. Hero Profile Banner Card (Image 1 layout in Learnix palette) */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div className="relative h-24 bg-[#0a0605] px-5 pt-4 sm:h-24 sm:px-7">
-          <p className="relative text-[10px] font-semibold uppercase tracking-[0.14em] text-[#ff5a2a]">
-            Instructor Profile
-          </p>
-        </div>
-
-        <div className="px-5 pb-5 sm:px-7 sm:pb-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-              {/* Overlapping Avatar */}
-              <div className="relative -mt-12 h-24 w-24 shrink-0 rounded-2xl border-4 border-white bg-slate-100 shadow-md sm:-mt-14 sm:h-28 sm:w-28">
+      {/* 1. Profile Header Card */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            {/* Avatar */}
+            <div className="relative h-20 w-20 shrink-0 rounded-2xl border border-slate-200 bg-slate-100 shadow-xs sm:h-24 sm:w-24">
                 {profile.avatar ? (
                   <img
                     src={profile.avatar}
@@ -220,7 +213,6 @@ export default function InstructorDetailsCard({
               </div>
             )}
           </div>
-        </div>
       </section>
 
       {/* 2. Pill Tab Bar (Image 2 layout in Learnix palette) */}
