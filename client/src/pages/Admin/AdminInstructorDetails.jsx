@@ -102,10 +102,11 @@ export default function AdminInstructorDetails({ instructorId }) {
   const profile = instructor?.profile || {};
   const fullName =
     `${profile.firstName || ""} ${profile.lastName || ""}`.trim() ||
+    instructor?.name ||
     "Instructor Details";
 
   return (
-    <div className="space-y-6 p-5 sm:p-7">
+    <div className="min-w-0 space-y-5 p-3.5 sm:p-6 lg:p-7">
       <Breadcrumbs
         items={[
           { label: "Home", to: "/admin" },

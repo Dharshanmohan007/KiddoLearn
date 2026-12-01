@@ -24,7 +24,7 @@ export default function Breadcrumbs({
   };
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+    <div className="flex flex-wrap items-center justify-between gap-3 ">
       <nav
         aria-label="Breadcrumb"
         className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500 sm:text-sm"
