@@ -1,0 +1,509 @@
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  Download,
+  ExternalLink,
+  FileText,
+  Globe,
+  Layers,
+  Play,
+  Star,
+  Target,
+  User,
+  Users,
+  XCircle,
+} from "lucide-react";
+
+const CUT_BOX =
+  "[clip-path:polygon(8%_0,100%_0,100%_74%,92%_100%,0_100%,0_26%)]";
+
+const RATING_BREAKDOWN = [
+  { stars: 5, pct: 88 },
+  { stars: 4, pct: 9 },
+  { stars: 3, pct: 2 },
+  { stars: 2, pct: 1 },
+  { stars: 1, pct: 0 },
+];
+const LEARNING_OUTCOMES = [
+  "Master core concepts with structured visual lessons",
+  "Solve chapter-wise practice exercises with hints",
+  "Build exam speed through timed mock assessments",
+  "Track topic mastery with weekly progress insights",
+];
+const COURSE_INCLUDES = [
+  "HD video lessons & chapter quizzes",
+  "Downloadable worksheets & notes",
+  "Full-course or single-chapter access",
+  "Completion certificate included",
+];
+const PREREQUISITES = [
+  "Basic grade-level reading skills",
+  "No prior topic knowledge needed",
+  "Notebook & pen for practice",
+];
+const WHO_THIS_IS_FOR = [
+  "Students building core fundamentals",
+  "Learners preparing for chapter tests",
+  "Kids who prefer visual explanations",
+];
+const DEFAULT_COURSE_RESOURCES = [
+  {
+    id: "cr1",
+    title: "Complete Course Syllabus & Study Guide",
+    type: "PDF",
+    meta: "2.4 MB",
+    url: "#syllabus-pdf",
+  },
+  {
+    id: "cr2",
+    title: "Practice Workbook & Answer Key",
+    type: "PDF",
+    meta: "4.1 MB",
+    url: "#workbook-pdf",
+  },
+  {
+    id: "cr3",
+    title: "Interactive Tool & Software Install Guide",
+    type: "LINK",
+    meta: "External Link",
+    url: "#install-guide",
+  },
+];
+export default function CourseDetailsSidebarCard({
+  course,
+  onPreviewClick,
+  onStatusChange,
+}) {
+  const navigate = useNavigate();
+  const [showLangTooltip, setShowLangTooltip] = useState(false);
+  const langPopoverRef = useRef(null);
+
+  useEffect(() => {
+    if (!showLangTooltip) return undefined;
+    const handleOutsideClick = (e) => {
+      if (
+        langPopoverRef.current &&
+        !langPopoverRef.current.contains(e.target)
+      ) {
+        setShowLangTooltip(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [showLangTooltip]);
+
+  if (!course) return null;
+
+  const isPending = course.status === "pending";
+  const isApproved = course.status === "approved";
+  const isRejected = course.status === "rejected";
+
+  const languages =
+    Array.isArray(course.languages) && course.languages.length > 0
+      ? course.languages
+      : course.language
+        ? [course.language]
+        : ["English", "Hindi", "Tamil"];
+  const extraLangsCount = Math.max(0, languages.length - 1);
+  const courseResources =
+    Array.isArray(course.resources) && course.resources.length > 0
+      ? course.resources
+      : DEFAULT_COURSE_RESOURCES;
+
+  const handleInstructorClick = () => {
+    if (course.instructorId) {
+      navigate(`/admin/users/${course.instructorId}`);
+      return;
+    }
+    const fallbackId = course.id || "inst-1";
+    navigate(`/admin/users/${fallbackId}`, {
+      state: {
+        instructor: {
+          id: fallbackId,
+          name: course.instructor,
+          email: `${(course.instructor || "instructor")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, ".")}@learnix.edu`,
+          status: "approved",
+          isVerified: true,
+          createdAt: course.createdAt,
+        },
+      },
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        {/* Interactive Preview Thumbnail matching Image 6 */}
+        <button
+          type="button"
+          onClick={onPreviewClick}
+          className="group relative block h-48 w-full cursor-pointer overflow-hidden rounded-xl bg-slate-900 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f0440a] sm:h-56 lg:h-[235px]"
+          aria-label={`Preview ${course.title}`}
+        >
+          <img
+            src={course.image}
+            alt={course.title}
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0a0605]/85 via-[#0a0605]/25 to-transparent" />
+          <div className="absolute left-3 top-3 flex items-center gap-2">
+            {/* Grade Badge */}
+            <span className=" rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0a0605] shadow-xs">
+              {course.grade}
+            </span>
+            <span className=" rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0a0605] shadow-xs">
+              {course.eduCategory}
+            </span>
+            <span className=" rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0a0605] shadow-xs">
+              {course.specialization}
+            </span>
+          </div>
+
+          {/* Centered Play Button */}
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="grid h-14 w-14 place-items-center rounded-full bg-white/95 text-[#0a0605] shadow-xl transition-transform duration-300 group-hover:scale-110 group-hover:bg-[#f0440a] group-hover:text-white">
+              <Play className="ml-0.5 h-6 w-6 fill-current" />
+            </span>
+          </span>
+
+          {/* Bottom "Preview this course" label */}
+          <span className="absolute inset-x-0 bottom-3 text-center text-xs font-bold tracking-wide text-white drop-shadow-sm">
+            Preview this course
+          </span>
+          {/* Approval Status */}
+          <div className="absolute right-3 top-3 z-10">
+            {isPending && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100/95 px-2.5 py-1 text-[11px] font-bold text-amber-800 shadow-xs backdrop-blur-xs">
+                <Clock className="h-3.5 w-3.5 text-amber-600" />
+                Pending
+              </span>
+            )}
+            {isApproved && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100/95 px-2.5 py-1 text-[11px] font-bold text-emerald-800 shadow-xs backdrop-blur-xs">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                Approved
+              </span>
+            )}
+            {isRejected && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-red-100/95 px-2.5 py-1 text-[11px] font-bold text-red-800 shadow-xs backdrop-blur-xs">
+                <XCircle className="h-3.5 w-3.5 text-red-600" />
+                Rejected
+              </span>
+            )}
+          </div>
+        </button>
+
+        {/* Rating & Enrolled Count Row */}
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-slate-900">
+              {course.rating || "4.8"}
+            </span>
+            <div className="flex items-center gap-0.5 text-amber-400">
+              {[...Array(5)].map((_, i) => (
+                <Star key={i} className="h-3.5 w-3.5 fill-current" />
+              ))}
+            </div>
+            <span className="text-slate-400">
+              ({(course.reviewsCount || 1240).toLocaleString()})
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-slate-600">
+            <Users className="h-3.5 w-3.5 text-[#f0440a]" />
+            <span className="font-medium">{course.enrolled || 0} enrolled</span>
+          </div>
+        </div>
+
+        {/* Course Title & Status */}
+        <div className="mt-2.5 flex items-start justify-between gap-3">
+          <h1 className="headfont text-lg font-bold leading-snug text-slate-900 sm:text-xl">
+            {course.title}
+          </h1>
+          <span className="shrink-0 text-lg font-bold text-[#f0440a]">
+            {course.price}
+          </span>
+        </div>
+
+        <p className="mt-2 text-xs leading-relaxed text-slate-500 sm:text-sm mb-2">
+          {course.description}
+        </p>
+
+        <dl className="mb-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-1.5">
+              <dt className="sr-only">Instructor</dt>
+              <dd>
+                <button
+                  type="button"
+                  onClick={handleInstructorClick}
+                  className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[#f0440a] transition-colors hover:underline"
+                  title={`View ${course.instructor} details`}
+                >
+                  <User className="h-3.5 w-3.5" />
+                  <span>{course.instructor}</span>
+                </button>
+              </dd>
+            </div>
+
+            <span className="text-slate-300" aria-hidden="true">
+              •
+            </span>
+
+            <div className="relative flex items-center gap-1.5 text-slate-600" ref={langPopoverRef}>
+              <dt className="sr-only">Languages</dt>
+              <dd className="flex items-center gap-1.5">
+                <Globe className="h-3.5 w-3.5 text-slate-400" />
+                <span className="font-medium text-slate-700">
+                  {languages[0]}
+                </span>
+                {extraLangsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLangTooltip((prev) => !prev)}
+                    aria-expanded={showLangTooltip}
+                    className="cursor-pointer rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-[#f0440a]/10 hover:text-[#f0440a]"
+                  >
+                    +{extraLangsCount} more
+                  </button>
+                )}
+              </dd>
+
+              {showLangTooltip && extraLangsCount > 0 && (
+                <div
+                  role="tooltip"
+                  className="absolute left-34 -top-4 z-20 mt-2 w-max max-w-[220px] rounded bg-[#f0440a]/80 px-3 py-2 text-[11px] font-medium text-white shadow-lg"
+                >
+                  
+                  <p className="leading-relaxed text-white/90">
+                    {languages.join(", ")}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-slate-500">
+            <dt className="sr-only">Submitted Date</dt>
+            <dd className="inline-flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5 text-slate-400" />
+              <span>{new Date(course.createdAt).toLocaleDateString()}</span>
+            </dd>
+          </div>
+        </dl>
+
+        <section className="relative overflow-hidden rounded-2xl bg-[#0a0605] p-5 text-white shadow-sm sm:p-6">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-10 -top-10 h-36 w-48 rounded-full bg-[#ff5a2a]/20 blur-3xl"
+          />
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#ff5a2a]">
+            / Learning Outcomes /
+          </p>
+          <h2 className="mt-1.5 headfont text-lg font-bold text-white sm:text-xl">
+            What students will learn
+          </h2>
+
+          <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+            {LEARNING_OUTCOMES.map((item) => (
+              <div
+                key={item}
+                className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-white/85"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#ff5a2a]" />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Course Includes, Prerequisites & Who This Is For (Light Setup) */}
+        <div className="mt-6 space-y-4">
+          <section className="rounded-2xl border border-slate-100 bg-slate-50/60 p-5">
+            <div className="flex items-center gap-3">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#f0440a]/10 text-[#f0440a]">
+                <Layers className="h-4 w-4" />
+              </span>
+              <h3 className="headfont text-sm font-bold text-slate-900">
+                Course Includes
+              </h3>
+            </div>
+            <ul className="mt-3.5 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+              {COURSE_INCLUDES.map((item) => (
+                <li
+                  key={item}
+                  className="flex items-center gap-2.5 text-xs text-slate-600"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#f0440a]" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <section className="rounded-2xl border border-slate-100 bg-slate-50/60 p-5">
+              <div className="flex items-center gap-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#f0440a]/10 text-[#f0440a]">
+                  <ClipboardList className="h-4 w-4" />
+                </span>
+                <h3 className="headfont text-sm font-bold text-slate-900">
+                  Prerequisites
+                </h3>
+              </div>
+              <ul className="mt-3.5 space-y-2.5">
+                {PREREQUISITES.map((item) => (
+                  <li
+                    key={item}
+                    className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-600"
+                  >
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#f0440a]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section className="rounded-2xl border border-slate-100 bg-slate-50/60 p-5">
+              <div className="flex items-center gap-3">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#f0440a]/10 text-[#f0440a]">
+                  <Target className="h-4 w-4" />
+                </span>
+                <h3 className="headfont text-sm font-bold text-slate-900">
+                  Who This Course Is For
+                </h3>
+              </div>
+              <ul className="mt-3.5 space-y-2.5">
+                {WHO_THIS_IS_FOR.map((item) => (
+                  <li
+                    key={item}
+                    className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-600"
+                  >
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#f0440a]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        </div>
+
+        {/* Overall Course Resources */}
+        <section className="mt-6 rounded-2xl border border-slate-100 bg-slate-50/60 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#f0440a]/10 text-[#f0440a]">
+                <FileText className="h-4 w-4" />
+              </span>
+              <h3 className="headfont text-sm font-bold text-slate-900">
+                Course Resources
+              </h3>
+            </div>
+            <span className="text-[11px] font-medium text-[#f0440a]">
+              {courseResources.length} items
+            </span>
+          </div>
+
+          <ul className="mt-3.5 space-y-2">
+            {courseResources.map((res) => {
+              const isLink = res.type === "LINK";
+              return (
+                <li key={res.id}>
+                  <a
+                    href={res.url || "#"}
+                    target={isLink ? "_blank" : undefined}
+                    rel={isLink ? "noopener noreferrer" : undefined}
+                    onClick={(e) => {
+                      if (!res.url || res.url.startsWith("#")) e.preventDefault();
+                    }}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs transition-colors hover:border-[#f0440a]/40 hover:bg-[#f0440a]/[0.03]"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#f0440a]/10 text-[#f0440a]">
+                        {isLink ? (
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        ) : (
+                          <FileText className="h-3.5 w-3.5" />
+                        )}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-slate-800">
+                          {res.title}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {res.type} • {res.meta}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-slate-400">
+                      {isLink ? (
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        {/* Ratings Summary */}
+        <div className="mt-6 border-t border-slate-100 pt-6">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#f0440a]">
+                / Student Rating /
+              </p>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="headfont text-2xl font-bold text-slate-900">
+                  {course.rating || "4.8"}
+                </span>
+                <span className="text-xs text-slate-500">
+                  ({course.reviews || "12,420"} reviews)
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-0.5">
+              {[...Array(5)].map((_, i) => (
+                <Star
+                  key={i}
+                  className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-3.5 space-y-2">
+            {RATING_BREAKDOWN.map((row) => (
+              <div key={row.stars} className="flex items-center gap-2 text-xs">
+                <span className="flex w-7 shrink-0 items-center gap-1 font-semibold text-slate-700">
+                  {row.stars}
+                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                </span>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#f0440a] to-[#ff7650]"
+                    style={{ width: `${row.pct}%` }}
+                  />
+                </div>
+                <span className="w-7 shrink-0 text-right text-[11px] font-medium text-slate-500">
+                  {row.pct}%
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
