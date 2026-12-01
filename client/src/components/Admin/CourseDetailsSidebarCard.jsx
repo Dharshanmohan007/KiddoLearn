@@ -138,8 +138,8 @@ export default function CourseDetailsSidebarCard({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="min-w-0 space-y-4">
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         {/* Interactive Preview Thumbnail matching Image 6 */}
         <button
           type="button"
@@ -153,17 +153,23 @@ export default function CourseDetailsSidebarCard({
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0a0605]/85 via-[#0a0605]/25 to-transparent" />
-          <div className="absolute left-3 top-3 flex items-center gap-2">
-            {/* Grade Badge */}
-            <span className=" rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0a0605] shadow-xs">
-              {course.grade}
-            </span>
-            <span className=" rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0a0605] shadow-xs">
-              {course.eduCategory}
-            </span>
-            <span className=" rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0a0605] shadow-xs">
-              {course.specialization}
-            </span>
+          <div className="absolute left-3 top-3 z-10 flex max-w-[66%] flex-wrap items-center gap-1.5 sm:max-w-[75%] sm:gap-2">
+            {/* Grade & Category Badges */}
+            {course.grade && (
+              <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-[#0a0605] shadow-xs sm:text-[11px]">
+                {course.grade}
+              </span>
+            )}
+            {course.eduCategory && (
+              <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-[#0a0605] shadow-xs sm:text-[11px]">
+                {course.eduCategory}
+              </span>
+            )}
+            {course.specialization && (
+              <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold text-[#0a0605] shadow-xs sm:text-[11px]">
+                {course.specialization}
+              </span>
+            )}
           </div>
 
           {/* Centered Play Button */}

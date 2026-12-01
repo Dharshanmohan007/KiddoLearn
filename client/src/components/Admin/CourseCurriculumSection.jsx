@@ -220,10 +220,10 @@ export default function CourseCurriculumSection({
   );
 
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       
       {/* Course Curriculum Section Listing (matching Image 1 & 5) */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#f0440a]">
@@ -256,13 +256,13 @@ export default function CourseCurriculumSection({
                   type="button"
                   onClick={() => toggleChapter(chapter.id)}
                   aria-expanded={isOpen}
-                  className={`flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors ${
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2.5 px-3 py-3 text-left transition-colors sm:gap-3 sm:px-4 sm:py-3.5 ${
                     isOpen ? "bg-slate-100/80" : "bg-white hover:bg-slate-50/80"
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
                     <span
-                      className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors ${
+                      className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors sm:h-10 sm:w-10 ${
                         isOpen 
                           ? "bg-[#0a0605] text-white"
                           : "bg-slate-100 text-slate-700"
@@ -271,12 +271,15 @@ export default function CourseCurriculumSection({
                       {chapter.number}
                     </span>
 
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[#f0440a]">
                         Chapter
                       </p>
-                      <p className="truncate text-sm font-bold text-slate-900">
+                      <p className="truncate text-xs font-bold text-slate-900 sm:text-sm">
                         {chapter.title}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-500 sm:hidden">
+                        {chapter.lessons.length} lessons • {chapter.duration}
                       </p>
                     </div>
                   </div>
@@ -306,7 +309,7 @@ export default function CourseCurriculumSection({
                           <button
                             type="button"
                             onClick={() => onPlayLesson?.(lesson)}
-                            className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50"
+                            className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors hover:bg-slate-50 sm:gap-3 sm:px-4 sm:py-3"
                           >
                             <div className="flex min-w-0 items-center gap-3">
                               <span

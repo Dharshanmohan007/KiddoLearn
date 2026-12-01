@@ -49,8 +49,8 @@ export default function AdminCourseDetails({ courseId }) {
   };
 
   return (
-    <div className="flex flex-col space-y-6 px-5 sm:p-7 lg:h-full">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex min-w-0 flex-col space-y-4 p-3.5 sm:space-y-6 sm:p-6 lg:h-full lg:p-7">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <Breadcrumbs
           items={[
             { label: "Home", to: "/admin" },
@@ -62,12 +62,12 @@ export default function AdminCourseDetails({ courseId }) {
         />
 
         {course && (
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               disabled={course.status === "approved"}
               onClick={() => handleStatusChange("approved")}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {course.status === "approved" ? "Approved" : "Approve"}
@@ -76,7 +76,7 @@ export default function AdminCourseDetails({ courseId }) {
               type="button"
               disabled={course.status === "rejected"}
               onClick={() => handleStatusChange("rejected")}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
             >
               <XCircle className="h-3.5 w-3.5" />
               {course.status === "rejected" ? "Rejected" : "Reject"}
@@ -90,9 +90,9 @@ export default function AdminCourseDetails({ courseId }) {
           Course record not found.
         </div>
       ) : (
-        <div className="grid items-stretch gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+        <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 sm:gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
           {/* Left: Interactive Thumbnail + Course Summary */}
-          <div className="lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-1">
+          <div className="min-w-0 lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-1">
             <CourseDetailsSidebarCard
               course={course}
               onPreviewClick={() => handleOpenPreview(PREVIEW_LESSONS[0])}
@@ -101,7 +101,7 @@ export default function AdminCourseDetails({ courseId }) {
           </div>
 
           {/* Right: Course Curriculum & Outcomes Listing */}
-          <div className="lg:col-span-5 lg:h-full lg:overflow-y-auto lg:pr-1">
+          <div className="min-w-0 lg:col-span-5 lg:h-full lg:overflow-y-auto lg:pr-1">
             <CourseCurriculumSection
               course={course}
               onPlayLesson={(lesson) =>
