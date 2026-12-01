@@ -4,6 +4,7 @@ import {
   FolderKanban,
   Home,
   LayoutGrid,
+  UserRound,
   Video,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -37,6 +38,13 @@ const NAV_ITEMS = [
     to: "/instructor/manage?tab=upload",
     matchPaths: [],
     icon: Video,
+  },
+  {
+    id: "profile",
+    label: "Profile",
+    to: "/instructor/profile",
+    matchPaths: ["/instructor/profile"],
+    icon: UserRound,
   },
 ];
 

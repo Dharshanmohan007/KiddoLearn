@@ -13,6 +13,7 @@ export const PortalNavbar = ({
   notifications = [],
   profile = {},
   role = "Student",
+  profileTo,
   onLogout,
 }) => {
   return (
@@ -64,7 +65,12 @@ export const PortalNavbar = ({
           <NotificationMenu notifications={notifications} />
 
           {/* Profile menu (avatar, name & role matching admin navbar) */}
-          <ProfileMenu profile={profile} role={role} onLogout={onLogout} />
+          <ProfileMenu
+            profile={profile}
+            role={role}
+            profileTo={profileTo}
+            onLogout={onLogout}
+          />
         </div>
       </div>
     </header>

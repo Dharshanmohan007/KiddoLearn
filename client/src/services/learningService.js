@@ -8,7 +8,16 @@ import {
 
 const ONBOARDING_CACHE_KEY = "kiddo_student_onboarding";
 const WATCHED_STORAGE_KEY = "kiddo_watched_lessons";
+const VIDEO_PROGRESS_STORAGE_KEY = "kiddo_video_progress_v1";
 const SEED_FLAG_KEY = "kiddo_learning_seeded_v1";
+const VIDEO_PROGRESS_SEED_KEY = "kiddo_video_progress_seeded_v1";
+
+const SAMPLE_VIDEO_POOL = [
+  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
+];
 
 const readJson = (key, fallback) => {
   try {
@@ -335,4 +344,155 @@ export const getMyLearningCourses = () => {
     isPurchased: enrolledIds.has(course.id),
     progress: getCourseWatchProgress(course, watchedMap),
   }));
+};
+
+export const formatStoppedTimestamp = (seconds = 0) => {
+  const safe = Math.max(0, Math.floor(Number(seconds) || 0));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+};
+
+export const formatLastWatchedTime = (isoString) => {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfTarget = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate()
+  );
+  const diffDays = Math.round(
+    (startOfToday.getTime() - startOfTarget.getTime()) / (1000 * 60 * 60 * 24)
+  );
+
+  const timeStr = date.toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+  if (diffDays === 0) return `Today at ${timeStr}`;
+  if (diffDays === 1) return `Yesterday at ${timeStr}`;
+  const dateStr = date.toLocaleDateString([], {
+    month: "short",
+    day: "numeric",
+  });
+  return `${dateStr} at ${timeStr}`;
+};
+
+export const getSampleLessonVideoUrl = (lesson, index = 0) => {
+  if (lesson?.videoUrl) return lesson.videoUrl;
+  const seed = String(lesson?.id || index)
+    .split("")
+    .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  return SAMPLE_VIDEO_POOL[seed % SAMPLE_VIDEO_POOL.length];
+};
+
+const ensureVideoProgressSeeded = () => {
+  if (localStorage.getItem(VIDEO_PROGRESS_SEED_KEY)) return;
+  const existing = readJson(VIDEO_PROGRESS_STORAGE_KEY, null);
+  if (!existing || Object.keys(existing).length === 0) {
+    const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    writeJson(VIDEO_PROGRESS_STORAGE_KEY, {
+      "foundational-maths": {
+        lastLessonId: "fm-5",
+        lessons: {
+          "fm-5": { stoppedAt: 142, duration: 596, updatedAt: yesterday },
+          "fm-6": { stoppedAt: 68, duration: 653, updatedAt: twoDaysAgo },
+        },
+      },
+      "science-explorers": {
+        lastLessonId: "se-8",
+        lessons: {
+          "se-8": { stoppedAt: 94, duration: 596, updatedAt: yesterday },
+        },
+      },
+      "board-exam-mastery": {
+        lastLessonId: "bem-2",
+        lessons: {
+          "bem-2": { stoppedAt: 198, duration: 653, updatedAt: twoDaysAgo },
+        },
+      },
+    });
+  }
+  localStorage.setItem(VIDEO_PROGRESS_SEED_KEY, "1");
+};
+
+export const getVideoProgressMap = () => {
+  ensureVideoProgressSeeded();
+  const map = readJson(VIDEO_PROGRESS_STORAGE_KEY, {});
+  return map && typeof map === "object" ? map : {};
+};
+
+export const getCourseResumeState = (courseId) => {
+  const map = getVideoProgressMap();
+  const entry = map[courseId];
+  if (!entry || typeof entry !== "object") {
+    return { lastLessonId: null, lessons: {} };
+  }
+  return {
+    lastLessonId: entry.lastLessonId || null,
+    lessons: entry.lessons && typeof entry.lessons === "object" ? entry.lessons : {},
+  };
+};
+
+export const saveLessonStoppedTime = (
+  courseId,
+  lessonId,
+  stoppedAtSeconds,
+  durationSeconds = 0
+) => {
+  if (!courseId || !lessonId) return getVideoProgressMap();
+  const cleanSeconds = Math.max(0, Math.floor(Number(stoppedAtSeconds) || 0));
+  const map = getVideoProgressMap();
+  const courseEntry = map[courseId] || { lastLessonId: lessonId, lessons: {} };
+  const prevLesson = courseEntry.lessons?.[lessonId] || {};
+
+  const nextMap = {
+    ...map,
+    [courseId]: {
+      lastLessonId: lessonId,
+      lessons: {
+        ...(courseEntry.lessons || {}),
+        [lessonId]: {
+          stoppedAt: cleanSeconds,
+          duration:
+            Number.isFinite(durationSeconds) && durationSeconds > 0
+              ? Math.floor(durationSeconds)
+              : prevLesson.duration || 0,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    },
+  };
+  writeJson(VIDEO_PROGRESS_STORAGE_KEY, nextMap);
+  return nextMap;
+};
+
+export const clearLessonStoppedTime = (courseId, lessonId) => {
+  if (!courseId || !lessonId) return getVideoProgressMap();
+  const map = getVideoProgressMap();
+  const courseEntry = map[courseId];
+  if (!courseEntry?.lessons?.[lessonId]) return map;
+
+  const restLessons = { ...courseEntry.lessons };
+  delete restLessons[lessonId];
+
+  const nextMap = {
+    ...map,
+    [courseId]: {
+      ...courseEntry,
+      lessons: restLessons,
+    },
+  };
+  writeJson(VIDEO_PROGRESS_STORAGE_KEY, nextMap);
+  return nextMap;
 };

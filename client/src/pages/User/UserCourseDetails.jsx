@@ -1,29 +1,40 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
-  Award,
   BookOpen,
   Bookmark,
   CheckCircle2,
   Clock,
-  Layers,
-  PlayCircle,
-  Star,
-  Users,
+  PauseCircle,
+  Play,
+  RotateCcw,
 } from "lucide-react";
 import UserLayout from "../../components/User/UserLayout";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
-import { getCourseById, getCourseLessons } from "../../data/coursesData";
+import CourseDetailsSidebarCard from "../../components/Admin/CourseDetailsSidebarCard";
+import CourseCurriculumSection from "../../components/Admin/CourseCurriculumSection";
+import { getCourseById } from "../../data/coursesData";
 import {
+  getInstructorCourseById,
+  getLessonVideoUrl,
+} from "../../services/instructorCourseService";
+import {
+  clearLessonStoppedTime,
   enrollInCourse,
+  formatLastWatchedTime,
+  formatStoppedTimestamp,
+  getCourseResumeState,
   getCourseWatchProgress,
   getEnrolledCourseIds,
+  getSampleLessonVideoUrl,
   getSavedCourseIds,
   getWatchedMap,
+  saveLessonStoppedTime,
   toggleLessonWatched,
   toggleSavedCourseId,
 } from "../../services/learningService";
+import { normalizeCourseChapters } from "../../utils/courseDetailsHelpers";
 
 export const UserCourseDetails = () => {
   const { courseId } = useParams();
@@ -32,11 +43,99 @@ export const UserCourseDetails = () => {
   const [savedIds, setSavedIds] = useState(getSavedCourseIds);
   const [enrolledIds, setEnrolledIds] = useState(getEnrolledCourseIds);
   const [watchedMap, setWatchedMap] = useState(getWatchedMap);
-  const [activeLesson, setActiveLesson] = useState(null);
+  const [resumeState, setResumeState] = useState(() =>
+    getCourseResumeState(courseId)
+  );
 
   const course =
     getCourseById(courseId) ||
+    getInstructorCourseById(courseId) ||
     (location.state?.course?.id === courseId ? location.state.course : null);
+
+  const chapters = useMemo(() => normalizeCourseChapters(course), [course]);
+  const allLessons = useMemo(
+    () =>
+      chapters.flatMap((ch) =>
+        (ch.lessons || []).map((lesson) => ({
+          ...lesson,
+          chapterTitle: ch.title,
+          chapterNumber: ch.number,
+        }))
+      ),
+    [chapters]
+  );
+
+  const [selectedLessonId, setSelectedLessonId] = useState(() => {
+    const initialResume = getCourseResumeState(courseId);
+    if (
+      initialResume.lastLessonId &&
+      allLessons.some((l) => l.id === initialResume.lastLessonId)
+    ) {
+      return initialResume.lastLessonId;
+    }
+    return allLessons[0]?.id || null;
+  });
+
+  const currentLessonIndex = useMemo(() => {
+    const idx = allLessons.findIndex((l) => l.id === selectedLessonId);
+    return idx >= 0 ? idx : 0;
+  }, [allLessons, selectedLessonId]);
+
+  const activeLesson = allLessons[currentLessonIndex] || allLessons[0] || null;
+  const activeVideoUrl = activeLesson
+    ? getLessonVideoUrl(activeLesson) ||
+      getSampleLessonVideoUrl(activeLesson, currentLessonIndex)
+    : "";
+
+  const activeStopInfo = activeLesson
+    ? resumeState.lessons?.[activeLesson.id] || null
+    : null;
+  const activeStoppedSeconds = Number(activeStopInfo?.stoppedAt) || 0;
+  const activeStoppedWhen = activeStopInfo?.updatedAt
+    ? formatLastWatchedTime(activeStopInfo.updatedAt)
+    : "";
+
+  const videoRef = useRef(null);
+  const pendingSeekRef = useRef(
+    activeLesson && activeStoppedSeconds > 0
+      ? { lessonId: activeLesson.id, time: activeStoppedSeconds }
+      : null
+  );
+  const lastSavedSecRef = useRef(-1);
+  const activeContextRef = useRef({
+    courseId: course?.id,
+    lessonId: activeLesson?.id,
+  });
+
+  useEffect(() => {
+    activeContextRef.current = {
+      courseId: course?.id,
+      lessonId: activeLesson?.id,
+    };
+  }, [course?.id, activeLesson?.id]);
+
+  // Persist current video timestamp on component unmount
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    return () => {
+      const { courseId: cId, lessonId: lId } = activeContextRef.current;
+      if (
+        cId &&
+        lId &&
+        videoEl &&
+        Number.isFinite(videoEl.currentTime) &&
+        videoEl.currentTime > 1 &&
+        !videoEl.ended
+      ) {
+        saveLessonStoppedTime(
+          cId,
+          lId,
+          videoEl.currentTime,
+          videoEl.duration || 0
+        );
+      }
+    };
+  }, [activeLesson?.id]);
 
   const isMyLearningView =
     location.pathname.startsWith("/student/my-learning") ||
@@ -46,26 +145,118 @@ export const UserCourseDetails = () => {
   const backTarget = isMyLearningView
     ? "/student/my-learning"
     : fromSaved
-    ? "/student/courses?saved=true"
-    : "/student/courses";
+      ? "/student/courses?saved=true"
+      : "/student/courses";
 
   const isSaved = course ? savedIds.includes(course.id) : false;
   const isEnrolled = course ? enrolledIds.includes(course.id) : false;
 
-  const allLessons = useMemo(() => getCourseLessons(course), [course]);
   const progress = useMemo(
     () => getCourseWatchProgress(course, watchedMap),
     [course, watchedMap]
   );
 
-  const nextUnwatchedLesson = useMemo(() => {
-    const watchedSet = new Set(progress.watchedIds);
-    return (
-      allLessons.find((lesson) => !watchedSet.has(lesson.id)) ||
-      allLessons[0] ||
-      null
+  const persistVideoPosition = (videoEl, forceStateSync = true) => {
+    if (!course || !activeLesson || !videoEl) return;
+    const sec = Math.floor(videoEl.currentTime || 0);
+    if (sec <= 0 || videoEl.ended) return;
+
+    saveLessonStoppedTime(
+      course.id,
+      activeLesson.id,
+      sec,
+      videoEl.duration || 0
     );
-  }, [allLessons, progress.watchedIds]);
+    lastSavedSecRef.current = sec;
+
+    if (forceStateSync) {
+      setResumeState(getCourseResumeState(course.id));
+    }
+  };
+
+  const handleVideoLoadedMetadata = (e) => {
+    const vid = e.currentTarget;
+    const pending = pendingSeekRef.current;
+    if (
+      pending &&
+      pending.lessonId === activeLesson?.id &&
+      pending.time > 0 &&
+      Number.isFinite(vid.duration)
+    ) {
+      const target = Math.min(pending.time, Math.max(0, vid.duration - 1));
+      if (target > 0) {
+        vid.currentTime = target;
+      }
+      pendingSeekRef.current = null;
+    }
+  };
+
+  const handleVideoTimeUpdate = (e) => {
+    const vid = e.currentTarget;
+    const sec = Math.floor(vid.currentTime || 0);
+    if (
+      sec > 0 &&
+      Math.abs(sec - lastSavedSecRef.current) >= 2 &&
+      !vid.paused
+    ) {
+      persistVideoPosition(vid, true);
+    }
+  };
+
+  const handleVideoPauseOrSeek = (e) => {
+    persistVideoPosition(e.currentTarget, true);
+  };
+
+  const handleVideoEnded = () => {
+    if (!course || !activeLesson) return;
+    const nextWatched = toggleLessonWatched(course.id, activeLesson.id, true);
+    setWatchedMap(nextWatched);
+    clearLessonStoppedTime(course.id, activeLesson.id);
+    setResumeState(getCourseResumeState(course.id));
+    toast.success(`Completed "${activeLesson.title}"`);
+  };
+
+  const handleSelectLesson = (lesson, autoPlay = true) => {
+    if (!course || !lesson) return;
+    if (videoRef.current && activeLesson && videoRef.current.currentTime > 1) {
+      persistVideoPosition(videoRef.current, false);
+    }
+
+    const latestResume = getCourseResumeState(course.id);
+    const savedSec = Number(latestResume.lessons?.[lesson.id]?.stoppedAt) || 0;
+    pendingSeekRef.current =
+      savedSec > 0 ? { lessonId: lesson.id, time: savedSec } : null;
+    lastSavedSecRef.current = savedSec;
+
+    setSelectedLessonId(lesson.id);
+    saveLessonStoppedTime(course.id, lesson.id, savedSec);
+    setResumeState(getCourseResumeState(course.id));
+
+    if (autoPlay) {
+      setTimeout(() => {
+        videoRef.current?.play?.().catch(() => {});
+      }, 120);
+    }
+  };
+
+  const handleResumeSavedPosition = () => {
+    if (!activeLesson || !videoRef.current) return;
+    if (activeStoppedSeconds > 0 && Number.isFinite(videoRef.current.duration)) {
+      videoRef.current.currentTime = Math.min(
+        activeStoppedSeconds,
+        Math.max(0, videoRef.current.duration - 1)
+      );
+    }
+    videoRef.current.play?.().catch(() => {});
+  };
+
+  const handleRestartLesson = () => {
+    if (!course || !activeLesson || !videoRef.current) return;
+    videoRef.current.currentTime = 0;
+    clearLessonStoppedTime(course.id, activeLesson.id);
+    setResumeState(getCourseResumeState(course.id));
+    videoRef.current.play?.().catch(() => {});
+  };
 
   const handleToggleSave = () => {
     if (!course) return;
@@ -81,9 +272,7 @@ export const UserCourseDetails = () => {
   const handleEnroll = () => {
     if (!course) return;
     if (isEnrolled) {
-      if (nextUnwatchedLesson) {
-        handleWatchLesson(nextUnwatchedLesson);
-      }
+      handleResumeSavedPosition();
       return;
     }
     const next = enrollInCourse(course.id);
@@ -93,29 +282,12 @@ export const UserCourseDetails = () => {
     );
   };
 
-  const handleWatchLesson = (lesson) => {
-    if (!course || !lesson) return;
-    setActiveLesson(lesson);
-    if (!progress.watchedIds.includes(lesson.id)) {
-      const nextMap = toggleLessonWatched(course.id, lesson.id, true);
-      setWatchedMap(nextMap);
-      toast.success(`Watched "${lesson.title}"`);
-    }
-  };
-
   const handleToggleWatchedStatus = (e, lesson) => {
     e.stopPropagation();
     if (!course) return;
     const nextMap = toggleLessonWatched(course.id, lesson.id);
     setWatchedMap(nextMap);
   };
-
-  const discountPercent =
-    course?.originalFee && course.originalFee > course.fee
-      ? Math.round(
-          ((course.originalFee - course.fee) / course.originalFee) * 100
-        )
-      : 0;
 
   const breadcrumbItems = isMyLearningView
     ? [
@@ -132,17 +304,188 @@ export const UserCourseDetails = () => {
         { label: course ? course.title : "Course Details" },
       ];
 
-  const showWatchTracking =
-    isMyLearningView || isEnrolled || progress.watchedCount > 0;
+  // Left-side inline Video Player + Exact Stopped Timing Resume UI
+  const leftVideoPlayerSlot = course ? (
+    <div className="overflow-hidden rounded-xl border border-slate-200 bg-[#0a0605] text-white">
+      <div className="relative aspect-video w-full bg-black">
+        <video
+          ref={videoRef}
+          key={`${course.id}-${activeLesson?.id || "default"}`}
+          src={activeVideoUrl}
+          poster={course.image}
+          controls
+          playsInline
+          onLoadedMetadata={handleVideoLoadedMetadata}
+          onTimeUpdate={handleVideoTimeUpdate}
+          onPause={handleVideoPauseOrSeek}
+          onSeeked={handleVideoPauseOrSeek}
+          onEnded={handleVideoEnded}
+          className="h-full w-full object-cover"
+        />
+
+        {/* Stopped-Timing Overlay Chip */}
+        {activeStoppedSeconds > 0 && (
+          <div className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#0a0605]/85 px-3 py-1 text-[11px] font-bold text-white shadow-md ring-1 ring-white/15 backdrop-blur-xs">
+            <PauseCircle className="h-3.5 w-3.5 text-[#ff5a2a]" />
+            <span>
+              Stopped at {formatStoppedTimestamp(activeStoppedSeconds)}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Active Lesson & Resume Metadata Bar */}
+      <div className="flex flex-col gap-2.5 border-t border-white/10 bg-[#0a0605] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#ff5a2a]">
+            {activeLesson?.chapterTitle || "Now Playing"} •{" "}
+            {activeLesson?.duration || course.duration}
+          </p>
+          <p className="truncate text-xs font-bold text-white sm:text-sm">
+            {activeLesson?.title || course.title}
+          </p>
+          {activeStoppedSeconds > 0 ? (
+            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-white/75">
+              <Clock className="h-3 w-3 text-[#ff7650]" />
+              <span>
+                Left off at{" "}
+                <strong className="text-white">
+                  {formatStoppedTimestamp(activeStoppedSeconds)}
+                </strong>
+                {activeStoppedWhen ? ` (${activeStoppedWhen})` : ""}
+              </span>
+            </p>
+          ) : (
+            <p className="mt-0.5 text-[11px] text-white/60">
+              Your exact playback time is saved automatically whenever you pause or leave.
+            </p>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {activeStoppedSeconds > 0 ? (
+            <>
+              <button
+                type="button"
+                onClick={handleResumeSavedPosition}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-3.5 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#cf3607]"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                Resume {formatStoppedTimestamp(activeStoppedSeconds)}
+              </button>
+              <button
+                type="button"
+                onClick={handleRestartLesson}
+                title="Restart lesson from 00:00"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white/90 transition hover:bg-white/20"
+              >
+                <RotateCcw className="h-3 w-3" />
+                00:00
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={handleResumeSavedPosition}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-3.5 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#cf3607]"
+            >
+              <Play className="h-3 w-3 fill-current" />
+              Watch Lesson
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  ) : null;
+
+  // Compact Watch Progress Banner inside Left Card
+  const leftProgressBanner = course ? (
+    <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Course Progress
+          </p>
+          <p className="mt-0.5 text-sm font-bold text-slate-900">
+            {progress.watchedCount} of {progress.totalCount} lessons watched (
+            {progress.percentage}%)
+          </p>
+        </div>
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+            progress.isCompleted
+              ? "bg-emerald-500/15 text-emerald-700"
+              : "bg-indigo-50 text-[#f0440a]"
+          }`}
+        >
+          {progress.isCompleted ? (
+            <>
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Completed
+            </>
+          ) : (
+            `${progress.totalCount - progress.watchedCount} remaining`
+          )}
+        </span>
+      </div>
+      <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+        <div
+          style={{ width: `${progress.percentage}%` }}
+          className={`h-full rounded-full transition-all duration-300 ${
+            progress.isCompleted ? "bg-emerald-500" : "bg-[#f0440a]"
+          }`}
+        />
+      </div>
+    </div>
+  ) : null;
 
   return (
     <UserLayout searchQuery={searchQuery} onSearchChange={setSearchQuery}>
-      <div className="space-y-6 p-5 sm:p-7">
-        <Breadcrumbs
-          items={breadcrumbItems}
-          backTo={backTarget}
-          backLabel={isMyLearningView ? "Back to My Learning" : "Back to Courses"}
-        />
+      <div className="flex min-w-0 flex-col space-y-4 p-3.5 sm:space-y-6 sm:p-6 lg:h-full lg:p-7">
+        {/* Header Row matching AdminCourseDetails */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <Breadcrumbs
+            items={breadcrumbItems}
+            backTo={backTarget}
+            backLabel={
+              isMyLearningView ? "Back to My Learning" : "Back to Courses"
+            }
+          />
+
+          {course && (
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+              <button
+                type="button"
+                onClick={handleToggleSave}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-50"
+              >
+                <Bookmark
+                  className={`h-3.5 w-3.5 ${
+                    isSaved ? "fill-[#f0440a] text-[#f0440a]" : "text-slate-500"
+                  }`}
+                />
+                {isSaved ? "Saved" : "Save"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleEnroll}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold text-white shadow-xs transition ${
+                  isEnrolled
+                    ? "bg-emerald-600 hover:bg-emerald-700"
+                    : "bg-[#f0440a] hover:bg-[#cf3607]"
+                }`}
+              >
+                <Play className="h-3.5 w-3.5 fill-current" />
+                {isEnrolled
+                  ? activeStoppedSeconds > 0
+                    ? `Resume (${formatStoppedTimestamp(activeStoppedSeconds)})`
+                    : "Continue Watching"
+                  : "Buy & Join Course"}
+              </button>
+            </div>
+          )}
+        </div>
 
         {!course ? (
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-10 text-center">
@@ -162,446 +505,34 @@ export const UserCourseDetails = () => {
             </Link>
           </div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Left Main Course Content */}
-            <div className="space-y-6 lg:col-span-8">
-              {/* Active Lesson Player Preview (opens when a lesson is selected) */}
-              {activeLesson && (
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 text-white shadow-sm">
-                  <div className="flex flex-col justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
-                    <div className="flex items-start gap-3">
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#f0440a] text-white shadow-md">
-                        <PlayCircle className="h-5 w-5" />
-                      </span>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-orange-300">
-                          Now Watching • {activeLesson.duration}
-                        </p>
-                        <h2 className="headfont mt-0.5 text-base font-bold text-white sm:text-lg">
-                          {activeLesson.title}
-                        </h2>
-                        <p className="mt-1 text-xs text-slate-300">
-                          Lesson marked as watched ({progress.watchedCount} of{" "}
-                          {progress.totalCount} completed).
-                        </p>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveLesson(null)}
-                      className="self-start cursor-pointer rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20 sm:self-center"
-                    >
-                      Close Player
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Watch Progress Summary Card (prominent in My Learning & enrolled views) */}
-              {showWatchTracking && (
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                        Course Watch Progress
-                      </p>
-                      <h2 className="headfont mt-0.5 text-lg font-bold text-slate-900">
-                        {progress.watchedCount} of {progress.totalCount} lessons
-                        watched ({progress.percentage}%)
-                      </h2>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-bold ${
-                          progress.isCompleted
-                            ? "bg-emerald-500/15 text-emerald-700"
-                            : "bg-indigo-50 text-[#f0440a]"
-                        }`}
-                      >
-                        {progress.isCompleted
-                          ? "Completed"
-                          : `${
-                              progress.totalCount - progress.watchedCount
-                            } remaining`}
-                      </span>
-                      {nextUnwatchedLesson && (
-                        <button
-                          type="button"
-                          onClick={() => handleWatchLesson(nextUnwatchedLesson)}
-                          className="cursor-pointer rounded-full bg-[#f0440a] px-4 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#cf3607]"
-                        >
-                          {progress.isCompleted
-                            ? "Rewatch Lesson"
-                            : progress.watchedCount > 0
-                            ? "Resume Next"
-                            : "Start Watching"}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="mt-3.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      style={{ width: `${progress.percentage}%` }}
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        progress.isCompleted ? "bg-emerald-500" : "bg-[#f0440a]"
-                      }`}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Hero Summary & Cover */}
-              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                <div className="relative h-56 w-full bg-slate-100 sm:h-72">
-                  <img
-                    src={course.image}
-                    alt={course.title}
-                    className="h-full w-full object-cover"
-                  />
-                  <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent p-4 sm:p-5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {course.gradeLabel && (
-                        <span className="rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-slate-900 shadow-xs">
-                          {course.gradeLabel}
-                        </span>
-                      )}
-                      {course.category && (
-                        <span className="rounded-full bg-[#f0440a] px-3 py-1 text-xs font-semibold text-white shadow-xs">
-                          {course.category}
-                        </span>
-                      )}
-                    </div>
-
-                    {course.duration && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/80 px-3 py-1 text-xs font-semibold text-white backdrop-blur-xs">
-                        <Clock className="h-3.5 w-3.5" />
-                        {course.duration}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-4 p-5 sm:p-6">
-                  {/* Meta Stats Row */}
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-slate-600">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                      <strong className="text-slate-900">
-                        {course.rating.toFixed(1)}
-                      </strong>
-                      <span className="text-slate-400">
-                        ({course.reviewCount.toLocaleString("en-IN")} reviews)
-                      </span>
-                    </span>
-
-                    <span className="inline-flex items-center gap-1.5">
-                      <Users className="h-4 w-4 text-[#f0440a]" />
-                      <strong className="text-slate-900">
-                        {(
-                          course.enrolledCount ?? course.reviewCount
-                        ).toLocaleString("en-IN")}
-                      </strong>
-                      <span>students enrolled</span>
-                    </span>
-
-                    <span className="inline-flex items-center gap-1.5">
-                      <Layers className="h-4 w-4 text-slate-400" />
-                      <span>{progress.totalCount} structured lessons</span>
-                    </span>
-                  </div>
-
-                  <div>
-                    <h1 className="headfont text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                      {course.title}
-                    </h1>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      {course.overview || course.description}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* What You Will Learn */}
-              {course.highlights?.length > 0 && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-                  <h2 className="headfont text-base font-bold text-slate-900">
-                    What you will learn
-                  </h2>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    {course.highlights.map((point, index) => (
-                      <div
-                        key={index}
-                        className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-700 sm:text-sm"
-                      >
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#f0440a]" />
-                        <span>{point}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Interactive Course Curriculum (click any lesson to watch/track) */}
-              {course.curriculum?.length > 0 && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="headfont text-base font-bold text-slate-900">
-                      Course Curriculum
-                    </h2>
-                    <span className="text-xs font-medium text-slate-500">
-                      {progress.watchedCount}/{progress.totalCount} watched •{" "}
-                      {course.duration}
-                    </span>
-                  </div>
-
-                  <div className="mt-4 space-y-3">
-                    {course.curriculum.map((mod, mIdx) => (
-                      <div
-                        key={mIdx}
-                        className="overflow-hidden rounded-xl border border-slate-200"
-                      >
-                        <div className="flex items-center justify-between gap-3 bg-slate-50 px-4 py-3">
-                          <h3 className="text-sm font-bold text-slate-900">
-                            {mod.title}
-                          </h3>
-                          <span className="shrink-0 text-xs font-semibold text-slate-500">
-                            {mod.duration}
-                          </span>
-                        </div>
-                        <ul className="divide-y divide-slate-100 bg-white">
-                          {mod.lessons.map((lesson) => {
-                            const lessonWatched = progress.watchedIds.includes(
-                              lesson.id
-                            );
-                            const isCurrent = activeLesson?.id === lesson.id;
-                            return (
-                              <li
-                                key={lesson.id}
-                                onClick={() => handleWatchLesson(lesson)}
-                                className={`flex cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-xs transition-colors sm:text-sm ${
-                                  isCurrent
-                                    ? "bg-indigo-50/70"
-                                    : "hover:bg-slate-50"
-                                }`}
-                              >
-                                <span className="flex min-w-0 items-center gap-2.5">
-                                  {lessonWatched ? (
-                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                                  ) : (
-                                    <PlayCircle className="h-4 w-4 shrink-0 text-[#f0440a]" />
-                                  )}
-                                  <span
-                                    className={`truncate ${
-                                      lessonWatched
-                                        ? "font-medium text-slate-900"
-                                        : "text-slate-700"
-                                    }`}
-                                  >
-                                    {lesson.title}
-                                  </span>
-                                </span>
-
-                                <div className="flex shrink-0 items-center gap-2.5">
-                                  <span className="text-xs font-medium text-slate-400">
-                                    {lesson.duration}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={(e) =>
-                                      handleToggleWatchedStatus(e, lesson)
-                                    }
-                                    className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
-                                      lessonWatched
-                                        ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25"
-                                        : "bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-[#f0440a]"
-                                    }`}
-                                  >
-                                    {lessonWatched ? "Watched" : "Mark Watched"}
-                                  </button>
-                                </div>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Instructor Card */}
-              {course.instructor && (
-                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-                  <h2 className="headfont text-base font-bold text-slate-900">
-                    Your Instructor
-                  </h2>
-                  <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start">
-                    <img
-                      src={course.instructor.avatar}
-                      alt={course.instructor.name}
-                      className="h-16 w-16 shrink-0 rounded-2xl border border-slate-200 object-cover"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-base font-bold text-slate-900">
-                        {course.instructor.name}
-                      </h3>
-                      <p className="text-xs font-semibold text-[#f0440a]">
-                        {course.instructor.designation}
-                      </p>
-                      {course.instructor.experience && (
-                        <p className="mt-1 text-xs font-medium text-slate-500">
-                          {course.instructor.experience}
-                        </p>
-                      )}
-                      {course.instructor.bio && (
-                        <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
-                          {course.instructor.bio}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+          <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 sm:gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+            {/* Left Side: Live Video + Stopped Timing + Admin Replicated Summary */}
+            <div className="min-w-0 lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-1">
+              <CourseDetailsSidebarCard
+                course={course}
+                hideStatusBadge
+                enableAdminInstructorLink={false}
+                topMediaSlot={leftVideoPlayerSlot}
+                afterSummarySlot={leftProgressBanner}
+              />
             </div>
 
-            {/* Right Enrollment & Pricing Sidebar */}
-            <aside className="lg:col-span-4">
-              <div className="sticky top-4 space-y-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-5 sm:p-6">
-                {isEnrolled || isMyLearningView ? (
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      {isEnrolled ? "Purchased & Enrolled" : "Watched Summary"}
-                    </p>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-2xl font-extrabold text-slate-900">
-                        {progress.watchedCount}/{progress.totalCount} Watched
-                      </span>
-                      <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
-                        {progress.percentage}%
-                      </span>
-                    </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        style={{ width: `${progress.percentage}%` }}
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          progress.isCompleted ? "bg-emerald-500" : "bg-[#f0440a]"
-                        }`}
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Course Fee
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-                      {course.originalFee && course.originalFee > course.fee && (
-                        <span className="text-base font-medium text-slate-400 line-through">
-                          ₹{course.originalFee.toLocaleString("en-IN")}
-                        </span>
-                      )}
-                      <span className="text-3xl font-extrabold tracking-tight text-slate-900">
-                        ₹{course.fee.toLocaleString("en-IN")}
-                      </span>
-                      {discountPercent > 0 && (
-                        <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
-                          {discountPercent}% OFF
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-2.5">
-                  <button
-                    type="button"
-                    onClick={handleEnroll}
-                    className={`w-full cursor-pointer rounded-full px-5 py-3 text-sm font-bold text-white shadow-md transition ${
-                      isEnrolled
-                        ? "bg-emerald-600 shadow-emerald-600/20 hover:bg-emerald-700"
-                        : "bg-[#f0440a] shadow-[#f0440a]/25 hover:bg-[#cf3607]"
-                    }`}
-                  >
-                    {isEnrolled
-                      ? progress.isCompleted
-                        ? "Completed • Rewatch Lessons"
-                        : "Continue Watching"
-                      : "Buy & Join Course Now"}
-                  </button>
-
-                  {isEnrolled && !isMyLearningView && (
-                    <Link
-                      to="/student/my-learning"
-                      className="flex w-full items-center justify-center rounded-full border border-slate-200 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
-                    >
-                      Open in My Learning
-                    </Link>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleToggleSave}
-                    className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
-                  >
-                    <Bookmark
-                      className={`h-4 w-4 ${
-                        isSaved
-                          ? "fill-[#f0440a] text-[#f0440a]"
-                          : "text-slate-600"
-                      }`}
-                    />
-                    {isSaved ? "Saved to Your List" : "Save Course for Later"}
-                  </button>
-                </div>
-
-                <div className="space-y-3 border-t border-slate-200 pt-4 text-xs text-slate-600">
-                  <p className="font-bold uppercase tracking-wider text-slate-500">
-                    This course includes
-                  </p>
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-slate-400" />
-                      Total Duration
-                    </span>
-                    <span className="font-semibold text-slate-900">
-                      {course.duration}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <BookOpen className="h-4 w-4 text-slate-400" />
-                      Lessons Watched
-                    </span>
-                    <span className="font-semibold text-slate-900">
-                      {progress.watchedCount} / {progress.totalCount}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <Users className="h-4 w-4 text-slate-400" />
-                      Students Enrolled
-                    </span>
-                    <span className="font-semibold text-slate-900">
-                      {(
-                        course.enrolledCount ?? course.reviewCount
-                      ).toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <Award className="h-4 w-4 text-slate-400" />
-                      Completion Certificate
-                    </span>
-                    <span className="font-semibold text-slate-900">
-                      Included
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </aside>
+            {/* Right Side: Replicated Chapter & Lesson List with Stopped Timestamps */}
+            <div className="min-w-0 lg:col-span-5 lg:h-full lg:overflow-y-auto lg:pr-1">
+              <CourseCurriculumSection
+                course={course}
+                chapters={chapters}
+                onPlayLesson={(lesson) => handleSelectLesson(lesson, true)}
+                userWatchState={{
+                  activeLessonId: activeLesson?.id,
+                  watchedIds: progress.watchedIds,
+                  lessonTimestamps: resumeState.lessons,
+                  onToggleWatched: handleToggleWatchedStatus,
+                  formatStoppedTimestamp,
+                  formatLastWatchedTime,
+                }}
+              />
+            </div>
           </div>
         )}
       </div>

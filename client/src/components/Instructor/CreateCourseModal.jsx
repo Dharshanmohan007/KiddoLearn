@@ -37,26 +37,17 @@ const LEVEL_OPTIONS = ["UG", "PG", "PhD"];
 const STEPS = [
   {
     number: 1,
-    title: "Basic Details & Authors",
-    subtitle: "Start with course heading, subheading, languages, and creators.",
+    title: "Course Details & Media",
+    subtitle: "Add heading, subheading, languages, creators, and cover media.",
   },
   {
     number: 2,
-    title: "Course Media",
-    subtitle: "Upload a cover thumbnail and introduction video.",
+    title: "Outcomes & Audience",
+    subtitle:
+      "Define learning outcomes, course includes, prerequisites, and target learners.",
   },
   {
     number: 3,
-    title: "Outcomes & Includes",
-    subtitle: "Highlight what learners achieve and what the course includes.",
-  },
-  {
-    number: 4,
-    title: "Requirements & Audience",
-    subtitle: "Define prerequisites and who this course is built for.",
-  },
-  {
-    number: 5,
     title: "Resources & Level",
     subtitle: "Attach files, helpful links, and choose the academic level.",
   },
@@ -147,7 +138,7 @@ function StepperDynamicList({
 }
 
 /**
- * Five-step blurred modal popup for creating or editing a course prior to
+ * Three-step blurred modal popup for creating or editing a course prior to
  * Admin approval.
  */
 export default function CreateCourseModal({
@@ -173,7 +164,7 @@ function CreateCourseModalDialog({
 }) {
   const [currentStep, setCurrentStep] = useState(1);
 
-  // Step 1 fields
+  // Step 1 fields — Details, Creators & Media
   const [heading, setHeading] = useState(
     () => initialCourse?.title || initialCourse?.heading || ""
   );
@@ -188,7 +179,6 @@ function CreateCourseModalDialog({
   );
   const [isLanguageOpen, setIsLanguageOpen] = useState(false);
 
-  // Step 2 fields
   const [thumbnail, setThumbnail] = useState(null);
   const [thumbnailPreview, setThumbnailPreview] = useState(
     () => initialCourse?.image || ""
@@ -198,15 +188,13 @@ function CreateCourseModalDialog({
     () => initialCourse?.introVideo || null
   );
 
-  // Step 3 fields
+  // Step 2 fields — Outcomes, Includes, Requirements & Audience
   const [learnItems, setLearnItems] = useState(() =>
     toInputList(initialCourse?.whatYouWillLearn || initialCourse?.highlights)
   );
   const [includesItems, setIncludesItems] = useState(() =>
     toInputList(initialCourse?.courseIncludes)
   );
-
-  // Step 4 fields
   const [prerequisites, setPrerequisites] = useState(() =>
     toInputList(initialCourse?.prerequisites)
   );
@@ -214,7 +202,7 @@ function CreateCourseModalDialog({
     toInputList(initialCourse?.whoThisCourseIsFor)
   );
 
-  // Step 5 fields
+  // Step 3 fields — Resources & Academic Level
   const [resourceFiles, setResourceFiles] = useState(() =>
     Array.isArray(initialCourse?.resources?.files)
       ? initialCourse.resources.files
@@ -395,7 +383,7 @@ function CreateCourseModalDialog({
     }
     if (!level) {
       toast.error("Please select a Course Level.");
-      setCurrentStep(5);
+      setCurrentStep(3);
       return;
     }
     onSubmit?.(getCourseData());
@@ -498,7 +486,7 @@ function CreateCourseModalDialog({
           ref={contentRef}
           className="flex-1 overflow-y-auto bg-white px-6 py-5 sm:px-8 sm:py-6"
         >
-          {/* ================= STEP 1 OF 5 ================= */}
+          {/* ================= STEP 1 OF 3 ================= */}
           {currentStep === 1 && (
             <div className="space-y-6">
               {/* Basic Course Info Fieldset */}
@@ -648,156 +636,156 @@ function CreateCourseModalDialog({
                 placeholder="Enter author name"
                 addLabel="Add Another Author"
               />
-            </div>
-          )}
 
-          {/* ================= STEP 2 OF 5 ================= */}
-          {currentStep === 2 && (
-            <div className="space-y-6">
-              {/* 5. Thumbnail */}
-              <div className="space-y-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                  Course Thumbnail
-                </span>
+              {/* 5 & 6. Media (Thumbnail & Introduction Video) */}
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                {/* 5. Thumbnail */}
+                <div className="space-y-2.5">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Course Thumbnail
+                  </span>
 
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
-                  <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-600">
-                    <ImageIcon size={15} className="text-[#f0440a]" />
-                    Upload cover image (16:9 ratio · Recommended 1280 × 720)
-                  </div>
-
-                  <input
-                    type="file"
-                    accept="image/png, image/jpeg, image/webp"
-                    ref={thumbnailInputRef}
-                    onChange={handleThumbnailChange}
-                    className="hidden"
-                  />
-
-                  {thumbnailPreview ? (
-                    <div className="relative h-52 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                      <img
-                        src={thumbnailPreview}
-                        alt="Course thumbnail"
-                        className="h-full w-full object-cover"
-                      />
-                      <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => thumbnailInputRef.current?.click()}
-                          className="cursor-pointer rounded-full bg-white px-4 py-1.5 text-[11px] font-semibold text-slate-900 shadow-md hover:bg-slate-50"
-                        >
-                          Replace
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleThumbnailRemove}
-                          className="flex cursor-pointer items-center gap-1 rounded-full bg-white px-4 py-1.5 text-[11px] font-semibold text-slate-900 shadow-md hover:bg-slate-50"
-                        >
-                          <Trash2 size={12} />
-                          Remove
-                        </button>
-                      </div>
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-600">
+                      <ImageIcon size={15} className="shrink-0 text-[#f0440a]" />
+                      <span className="truncate">
+                        Cover image (16:9 · 1280 × 720)
+                      </span>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => thumbnailInputRef.current?.click()}
-                      className="flex h-48 w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white transition hover:border-[#f0440a] hover:bg-indigo-50/50"
-                    >
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-50 text-[#f0440a]">
-                        <Upload size={18} />
-                      </span>
-                      <span className="mt-3 text-xs font-semibold text-slate-900">
-                        Click to upload thumbnail
-                      </span>
-                      <span className="mt-1 text-[11px] text-slate-400">
-                        JPG or PNG
-                      </span>
-                    </button>
-                  )}
-                </div>
-              </div>
 
-              {/* 6. Introduction video */}
-              <div className="space-y-2.5">
-                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                  Introduction Video
-                </span>
+                    <input
+                      type="file"
+                      accept="image/png, image/jpeg, image/webp"
+                      ref={thumbnailInputRef}
+                      onChange={handleThumbnailChange}
+                      className="hidden"
+                    />
 
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
-                  <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-600">
-                    <Video size={15} className="text-[#f0440a]" />
-                    MP4 or MOV · Maximum 500 MB · Up to 5 minutes
-                  </div>
-
-                  <input
-                    type="file"
-                    accept="video/mp4, video/quicktime, video/webm"
-                    ref={videoInputRef}
-                    onChange={handleVideoChange}
-                    className="hidden"
-                  />
-
-                  {hasIntroVideo ? (
-                    <div className="flex h-44 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-4">
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#f0440a] text-[#f0440a]">
-                          <Play size={18} fill="currentColor" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="max-w-[220px] truncate text-xs font-semibold text-slate-900">
-                            {displayedVideoName}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-slate-400">
-                            {displayedVideoSize
-                              ? `${displayedVideoSize} · Ready to preview`
-                              : "Ready to preview"}
-                          </p>
+                    {thumbnailPreview ? (
+                      <div className="relative h-44 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <img
+                          src={thumbnailPreview}
+                          alt="Course thumbnail"
+                          className="h-full w-full object-cover"
+                        />
+                        <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => thumbnailInputRef.current?.click()}
+                            className="cursor-pointer rounded-full bg-white px-4 py-1.5 text-[11px] font-semibold text-slate-900 shadow-md hover:bg-slate-50"
+                          >
+                            Replace
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleThumbnailRemove}
+                            className="flex cursor-pointer items-center gap-1 rounded-full bg-white px-4 py-1.5 text-[11px] font-semibold text-slate-900 shadow-md hover:bg-slate-50"
+                          >
+                            <Trash2 size={12} />
+                            Remove
+                          </button>
                         </div>
                       </div>
-                      <div className="mt-5 flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => videoInputRef.current?.click()}
-                          className="cursor-pointer rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-[11px] font-semibold text-slate-900 hover:bg-slate-100"
-                        >
-                          Replace
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleVideoRemove}
-                          className="flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-[11px] font-semibold text-slate-900 hover:bg-slate-100"
-                        >
-                          <Trash2 size={12} />
-                          Remove
-                        </button>
-                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => thumbnailInputRef.current?.click()}
+                        className="flex h-44 w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-3 transition hover:border-[#f0440a] hover:bg-indigo-50/50"
+                      >
+                        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-50 text-[#f0440a]">
+                          <Upload size={18} />
+                        </span>
+                        <span className="mt-3 text-xs font-semibold text-slate-900">
+                          Click to upload thumbnail
+                        </span>
+                        <span className="mt-1 text-[11px] text-slate-400">
+                          JPG, PNG or WEBP
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* 6. Introduction video */}
+                <div className="space-y-2.5">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Introduction Video
+                  </span>
+
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                    <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-600">
+                      <Video size={15} className="shrink-0 text-[#f0440a]" />
+                      <span className="truncate">MP4 or MOV · Max 500 MB</span>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => videoInputRef.current?.click()}
-                      className="flex h-44 w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white transition hover:border-[#f0440a] hover:bg-indigo-50/50"
-                    >
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-50 text-[#f0440a]">
-                        <Upload size={18} />
-                      </span>
-                      <span className="mt-3 text-xs font-semibold text-slate-900">
-                        Click to upload video
-                      </span>
-                      <span className="mt-1 text-[11px] text-slate-400">
-                        MP4 or MOV
-                      </span>
-                    </button>
-                  )}
+
+                    <input
+                      type="file"
+                      accept="video/mp4, video/quicktime, video/webm"
+                      ref={videoInputRef}
+                      onChange={handleVideoChange}
+                      className="hidden"
+                    />
+
+                    {hasIntroVideo ? (
+                      <div className="flex h-44 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-4">
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-[#f0440a] text-[#f0440a]">
+                            <Play size={16} fill="currentColor" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="max-w-[160px] truncate text-xs font-semibold text-slate-900">
+                              {displayedVideoName}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {displayedVideoSize
+                                ? `${displayedVideoSize} · Ready`
+                                : "Ready to preview"}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-5 flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => videoInputRef.current?.click()}
+                            className="cursor-pointer rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-[11px] font-semibold text-slate-900 hover:bg-slate-100"
+                          >
+                            Replace
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleVideoRemove}
+                            className="flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-[11px] font-semibold text-slate-900 hover:bg-slate-100"
+                          >
+                            <Trash2 size={12} />
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => videoInputRef.current?.click()}
+                        className="flex h-44 w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-3 transition hover:border-[#f0440a] hover:bg-indigo-50/50"
+                      >
+                        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-50 text-[#f0440a]">
+                          <Upload size={18} />
+                        </span>
+                        <span className="mt-3 text-xs font-semibold text-slate-900">
+                          Click to upload video
+                        </span>
+                        <span className="mt-1 text-[11px] text-slate-400">
+                          MP4 or MOV
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* ================= STEP 3 OF 5 ================= */}
-          {currentStep === 3 && (
+          {/* ================= STEP 2 OF 3 ================= */}
+          {currentStep === 2 && (
             <div className="space-y-6">
               {/* 7. What you will learn */}
               <StepperDynamicList
@@ -818,12 +806,7 @@ function CreateCourseModalDialog({
                 placeholder="e.g. 12 hours of on-demand video"
                 addLabel="Add Another Item"
               />
-            </div>
-          )}
 
-          {/* ================= STEP 4 OF 5 ================= */}
-          {currentStep === 4 && (
-            <div className="space-y-6">
               {/* 9. Pre-requisites */}
               <StepperDynamicList
                 sectionLabel="Pre-requisites"
@@ -846,8 +829,8 @@ function CreateCourseModalDialog({
             </div>
           )}
 
-          {/* ================= STEP 5 OF 5 ================= */}
-          {currentStep === 5 && (
+          {/* ================= STEP 3 OF 3 ================= */}
+          {currentStep === 3 && (
             <div className="space-y-6">
               {/* 11. Resources */}
               <div className="space-y-2.5">
@@ -1109,7 +1092,7 @@ function CreateCourseModalDialog({
               onClick={handleSubmit}
               className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#f0440a] px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-[#f0440a]/25 transition hover:bg-[#cf3607]"
             >
-              Create Course
+              {initialCourse ? "Save Changes" : "Create Course"}
               <Check size={14} />
             </button>
           )}

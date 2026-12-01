@@ -1,15 +1,30 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChevronDown, KeyRound, LogOut, UserRound } from "lucide-react";
 
 export default function ProfileMenu({
   profile = {},
   role,
+  profileTo,
+  onProfileClick,
   onLogout,
   compact = false,
 }) {
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
   const name =
     `${profile.firstName || ""} ${profile.lastName || ""}`.trim() || role;
+
+  const handleProfileClick = () => {
+    setOpen(false);
+    if (onProfileClick) {
+      onProfileClick();
+      return;
+    }
+    if (profileTo) {
+      navigate(profileTo);
+    }
+  };
 
   return (
     <div className="relative">
@@ -71,7 +86,7 @@ export default function ProfileMenu({
           >
             <button
               role="menuitem"
-              onClick={() => setOpen(false)}
+              onClick={handleProfileClick}
               className="cursor-pointer flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-50"
             >
               <UserRound className="h-4 w-4" /> Profile

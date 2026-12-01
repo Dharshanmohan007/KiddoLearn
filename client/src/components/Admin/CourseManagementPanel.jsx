@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
@@ -13,19 +13,138 @@ import {
   Users,
   X,
 } from "lucide-react";
-import {
-  getAdminCourses,
-  updateAdminCourseStatus,
-} from "../../services/instructorCourseService";
 
 const CUTOUT_FILLET = {
   background:
     "radial-gradient(circle 18px at 0 0, transparent 17.5px, var(--app-surface, #ffffff) 18px)",
 };
 
+export const SAMPLE_COURSES = [
+  {
+    id: "c1",
+    grade: "Std 1 – 5",
+    rating: "4.8",
+    reviews: "12,420",
+    title: "Foundational Maths & Mental Arithmetic",
+    description:
+      "Build strong number sense, fractions, and geometry through interactive visual puzzles and guided practice.",
+    instructor: "Priya Nair",
+    instructorEmail: "priya.nair@learnix.edu",
+    price: "₹499",
+    duration: "21h",
+    enrollments: 640,
+    createdAt: "2026-11-22T10:15:00Z",
+    status: "approved",
+    eduCategory: "CBSE",
+    specialization: "Maths",
+    image:
+      "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c2",
+    grade: "Std 6 – 8",
+    rating: "4.7",
+    reviews: "8,910",
+    title: "Science Explorers: Physics & Living World",
+    description:
+      "Clear concept breakdowns, animated experiments, and chapter-end quizzes aligned to school syllabi.",
+    instructor: "Rohan Kulkarni",
+    instructorEmail: "rohan.k@learnix.edu",
+    price: "₹699",
+    duration: "16h",
+    enrollments: 420,
+    createdAt: "2026-11-24T14:30:00Z",
+    status: "pending",
+    eduCategory: "ICSE",
+
+    image:
+      "https://images.unsplash.com/photo-1532094349884-543bc11b234d?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c3",
+    grade: "Std 9 – 10",
+    rating: "4.9",
+    reviews: "15,724",
+    title: "Board Exam Mastery: Algebra & Trigonometry",
+    description:
+      "Step-by-step problem solving, timed mock tests, and live doubt sessions for high-scoring board prep.",
+    instructor: "Meera Deshmukh",
+    instructorEmail: "meera.d@learnix.edu",
+    price: "₹899",
+    duration: "28h",
+    enrollments: 890,
+    createdAt: "2026-11-20T09:00:00Z",
+    status: "approved",
+    eduCategory: "State Board",
+
+    image:
+      "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c4",
+    grade: "Std 11 – 12",
+    rating: "4.8",
+    reviews: "6,340",
+    title: "Senior Secondary Physics & Calculus",
+    description:
+      "Deep conceptual clarity with visual derivations, solved numericals, and mentor-guided weekly tests.",
+    instructor: "Kabir Verma",
+    instructorEmail: "kabir.verma@learnix.edu",
+    price: "₹1,199",
+    duration: "34h",
+    enrollments: 315,
+    createdAt: "2026-11-25T16:45:00Z",
+    status: "pending",
+    eduCategory: "CBSE",
+
+    image:
+      "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c5",
+    grade: "Std 4 – 10",
+    rating: "4.9",
+    reviews: "9,510",
+    title: "English Grammar, Reading & Writing Studio",
+    description:
+      "Master comprehension, essay writing, and confident communication with structured weekly feedback.",
+    instructor: "Ananya Iyer",
+    instructorEmail: "ananya.iyer@learnix.edu",
+    price: "₹599",
+    duration: "18h",
+    enrollments: 510,
+    createdAt: "2026-11-18T11:20:00Z",
+    status: "approved",
+    eduCategory: "ICSE",
+
+    image:
+      "https://images.unsplash.com/photo-1513258496099-48168024aec0?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c6",
+    grade: "Std 6 – 12",
+    rating: "4.8",
+    reviews: "7,180",
+    title: "Young Coders: Logic, Web & Python",
+    description:
+      "Hands-on coding projects designed for school students to learn programming fundamentals from scratch.",
+    instructor: "Dharshan P M",
+    instructorEmail: "dharshan.pm@sece.ac.in",
+    price: "₹799",
+    duration: "24h",
+    enrollments: 190,
+    createdAt: "2026-11-26T08:10:00Z",
+    status: "rejected",
+    eduCategory: "State Board",
+
+    image:
+      "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=640&q=75&auto=format&fit=crop",
+  },
+];
+
 export const CourseManagementPanel = () => {
   const navigate = useNavigate();
-  const [courses, setCourses] = useState(() => getAdminCourses());
+  const [courses, setCourses] = useState(SAMPLE_COURSES);
   const [filter, setFilter] = useState("all"); // 'all' | 'pending' | 'approved' | 'rejected'
   const [searchQuery, setSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -45,17 +164,17 @@ export const CourseManagementPanel = () => {
 
   const handleRefresh = () => {
     setRefreshing(true);
-    setCourses(getAdminCourses());
-    setTimeout(() => setRefreshing(false), 300);
+    setTimeout(() => setRefreshing(false), 450);
   };
 
   const handleStatusChange = (id, nextStatus) => {
-    const updated = updateAdminCourseStatus(id, nextStatus);
-    setCourses(updated);
+    setCourses((prev) =>
+      prev.map((course) =>
+        course.id === id ? { ...course, status: nextStatus } : course,
+      ),
+    );
     if (nextStatus === "approved") {
-      toast.success(
-        "Course approved! Instructor can now upload lessons and videos."
-      );
+      toast.success("Course approved successfully!");
     } else {
       toast.warn("Course marked as rejected.");
     }

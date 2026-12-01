@@ -228,12 +228,24 @@ export const InstructorManageCourses = () => {
       toast.error("Please select an Admin-approved course first.");
       return;
     }
+    if (!lessonDraft.moduleTitle.trim()) {
+      toast.error("Module title is required.");
+      return;
+    }
     if (!lessonDraft.title.trim()) {
       toast.error("Please enter a lesson video title.");
       return;
     }
-    if (!lessonDraft.videoName && !lessonDraft.videoUrl.trim()) {
-      toast.error("Please choose a video file or provide a video URL.");
+    if (!lessonDraft.videoName && !lessonDraft.objectUrl) {
+      toast.error("Please choose a video file.");
+      return;
+    }
+    if (!lessonDraft.videoUrl.trim()) {
+      toast.error("Please enter a referral link.");
+      return;
+    }
+    if (!lessonDraft.duration.trim()) {
+      toast.error("Please enter the lesson duration.");
       return;
     }
 
@@ -697,6 +709,7 @@ export const InstructorManageCourses = () => {
                     Approved Course *
                   </label>
                   <select
+                    required
                     value={activeVideoCourse?.id || ""}
                     onChange={(e) => {
                       const nextCourse = approvedCourses.find(
@@ -717,10 +730,11 @@ export const InstructorManageCourses = () => {
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700">
-                    Module Title
+                    Module Title *
                   </label>
                   <input
                     type="text"
+                    required
                     value={lessonDraft.moduleTitle}
                     onChange={(e) =>
                       setLessonDraft((prev) => ({
@@ -751,50 +765,68 @@ export const InstructorManageCourses = () => {
                   />
                 </div>
 
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
-                  <Film className="mx-auto h-5 w-5 text-[#f0440a]" />
-                  <p className="mt-1 text-xs font-bold text-slate-800">
-                    {readingVideo
-                      ? "Reading video duration..."
-                      : lessonDraft.videoName || "Choose MP4 / WebM / MOV video"}
-                  </p>
-                  <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-slate-900 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#f0440a]">
-                    <Upload className="h-3.5 w-3.5" />
-                    Browse Video
-                    <input
-                      type="file"
-                      accept="video/*"
-                      onChange={handleVideoFileSelect}
-                      className="hidden"
-                    />
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Lesson Video *
                   </label>
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
+                    <Film className="mx-auto h-5 w-5 text-[#f0440a]" />
+                    <p className="mt-1 text-xs font-bold text-slate-800">
+                      {readingVideo
+                        ? "Reading video duration..."
+                        : lessonDraft.videoName ||
+                          "Choose MP4 / WebM / MOV video *"}
+                    </p>
+                    <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-slate-900 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#f0440a]">
+                      <Upload className="h-3.5 w-3.5" />
+                      Browse Video
+                      <input
+                        type="file"
+                        accept="video/*"
+                        onChange={handleVideoFileSelect}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input
-                    type="url"
-                    value={lessonDraft.videoUrl}
-                    onChange={(e) =>
-                      setLessonDraft((prev) => ({
-                        ...prev,
-                        videoUrl: e.target.value,
-                      }))
-                    }
-                    placeholder="Or Video URL"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#f0440a]"
-                  />
-                  <input
-                    type="text"
-                    value={lessonDraft.duration}
-                    onChange={(e) =>
-                      setLessonDraft((prev) => ({
-                        ...prev,
-                        duration: e.target.value,
-                      }))
-                    }
-                    placeholder="Duration (e.g. 15m)"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#f0440a]"
-                  />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Referral Link *
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      value={lessonDraft.videoUrl}
+                      onChange={(e) =>
+                        setLessonDraft((prev) => ({
+                          ...prev,
+                          videoUrl: e.target.value,
+                        }))
+                      }
+                      placeholder="https://..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#f0440a]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      Duration *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={lessonDraft.duration}
+                      onChange={(e) =>
+                        setLessonDraft((prev) => ({
+                          ...prev,
+                          duration: e.target.value,
+                        }))
+                      }
+                      placeholder="e.g. 15m"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#f0440a]"
+                    />
+                  </div>
                 </div>
 
                 {activeVideoCourse &&

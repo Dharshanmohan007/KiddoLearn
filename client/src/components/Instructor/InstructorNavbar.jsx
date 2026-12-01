@@ -60,6 +60,7 @@ export const InstructorNavbar = ({ searchQuery = "", onSearchChange }) => {
       notifications={INSTRUCTOR_NOTIFICATIONS}
       profile={profile}
       role="Instructor"
+      profileTo="/instructor/profile"
       onLogout={handleLogout}
     />
   );
