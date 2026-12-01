@@ -27,8 +27,18 @@ export default function LandingPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin" />
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#f2f2f2] px-4">
+        <div className="relative flex items-center justify-center">
+          <div className="h-14 w-14 rounded-full border-[3px] border-[#ff5a2a]/20 border-t-[#ff5a2a] animate-spin" />
+          <svg
+            viewBox="0 0 32 20"
+            className="absolute h-3.5 w-5 text-[#ff5a2a]"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M0 20V9a7 7 0 0 1 14 0v11h-5V9a2 2 0 0 0-4 0v11H0Zm18 0V9a7 7 0 0 1 14 0v11h-5V9a2 2 0 0 0-4 0v11h-5Z" />
+          </svg>
+        </div>
       </div>
     );
   }

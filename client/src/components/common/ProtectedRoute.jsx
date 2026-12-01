@@ -19,13 +19,20 @@ export const ProtectedRoute = ({ children, allowedRoles }) => {
   // If initial auth token is resolving
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-indigo-50 via-sky-50 to-amber-50">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-slate-50 px-4">
         <div className="relative flex items-center justify-center">
-          <div className="w-16 h-16 border-4 border-sky-200 border-t-sky-600 rounded-full animate-spin"></div>
-          <div className="absolute text-xl font-bold text-sky-600">🚀</div>
+          <div className="h-16 w-16 rounded-full border-[3px] border-[#f0440a]/20 border-t-[#f0440a] animate-spin" />
+          <svg
+            viewBox="0 0 32 20"
+            className="absolute h-4 w-6 text-[#f0440a]"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M0 20V9a7 7 0 0 1 14 0v11h-5V9a2 2 0 0 0-4 0v11H0Zm18 0V9a7 7 0 0 1 14 0v11h-5V9a2 2 0 0 0-4 0v11h-5Z" />
+          </svg>
         </div>
-        <p className="mt-4 text-sky-900 font-semibold text-base animate-pulse">
-          Loading your KiddoLearn space...
+        <p className="mt-4 headfont text-sm font-semibold tracking-wide text-slate-700">
+          Loading your Learnix space...
         </p>
       </div>
     );
