@@ -1,10 +1,17 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { BookOpen, Search, Upload } from "lucide-react";
+import { toast } from "react-toastify";
+import { BookOpen, Clock, Plus, Search } from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
+import CreateCourseModal from "../../components/Instructor/CreateCourseModal";
 import CourseCard from "../../components/User/CourseCard";
 import { useAuth } from "../../context/AuthContext";
-import { getPublishedInstructorCourses } from "../../services/instructorCourseService";
+import {
+  createCourseFromModal,
+  getApprovalStatus,
+  getInstructorCourses,
+  isCourseApproved,
+} from "../../services/instructorCourseService";
 
 const FILTER_TABS = [
   { id: "all", label: "All" },
@@ -20,11 +27,42 @@ export const InstructorCourses = () => {
   const [searchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [allCourses, setAllCourses] = useState(() =>
+    getInstructorCourses(user)
+  );
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
   const uploadedCourses = useMemo(
-    () => getPublishedInstructorCourses(user),
-    [user]
+    () => allCourses.filter((course) => isCourseApproved(course)),
+    [allCourses]
   );
+
+  const pendingApprovalCount = useMemo(
+    () =>
+      allCourses.filter((course) => getApprovalStatus(course) === "pending")
+        .length,
+    [allCourses]
+  );
+
+  const handleCreateCourseSubmit = async (modalData) => {
+    const { course, courses: next } = await createCourseFromModal(modalData, {
+      status: "pending",
+      user,
+    });
+    setAllCourses(next);
+    toast.success(
+      `"${course.title}" sent to Admin for approval! Upload lesson videos once approved.`
+    );
+  };
+
+  const handleSaveCourseDraft = async (modalData) => {
+    const { course, courses: next } = await createCourseFromModal(modalData, {
+      status: "draft",
+      user,
+    });
+    setAllCourses(next);
+    toast.info(`Saved "${course.title}" as draft in Manage Courses.`);
+  };
 
   const searchFilteredPool = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -77,21 +115,41 @@ export const InstructorCourses = () => {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h1 className="headfont text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-                  Uploaded Courses
+                  My Courses
                 </h1>
                 <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
                   Published courses from your studio listed exactly as learners see them.
                 </p>
               </div>
 
-              <Link
-                to="/instructor/manage?tab=upload"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#f0440a] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#cf3607]"
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-[#cf3607]"
               >
-                <Upload className="h-3.5 w-3.5" />
-                Upload Video Course
-              </Link>
+                <Plus className="h-3.5 w-3.5" />
+                Create Course
+              </button>
             </div>
+
+            {pendingApprovalCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  {pendingApprovalCount}{" "}
+                  {pendingApprovalCount === 1
+                    ? "course is awaiting Admin approval"
+                    : "courses are awaiting Admin approval"}{" "}
+                  before lesson videos can be uploaded.
+                </span>
+                <Link
+                  to="/instructor/manage"
+                  className="font-bold text-[#f0440a] hover:underline"
+                >
+                  View Approval Status →
+                </Link>
+              </div>
+            )}
 
             {/* Row 2: Search (left) & Category Filter Tabs (right) */}
             <div className="flex w-full flex-col justify-between gap-2.5 md:flex-row md:items-center">
@@ -147,18 +205,19 @@ export const InstructorCourses = () => {
               <div className="flex flex-col items-center justify-center rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] px-6 py-16 text-center">
                 <BookOpen className="h-10 w-10 text-slate-300" />
                 <h2 className="mt-3 text-base font-bold text-slate-900">
-                  No uploaded courses found
+                  No courses found
                 </h2>
                 <p className="mt-1 max-w-sm text-xs text-slate-500">
                   Try another search or upload a new course from the Course & Video Studio.
                 </p>
-                <Link
-                  to="/instructor/manage?tab=upload"
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#cf3607]"
+                <button
+                  type="button"
+                  onClick={() => setIsCreateModalOpen(true)}
+                  className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#cf3607]"
                 >
-                  <Upload className="h-3.5 w-3.5" />
-                  Upload Course
-                </Link>
+                  <Plus className="h-3.5 w-3.5" />
+                  Create Course
+                </button>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:gap-5">
@@ -174,6 +233,13 @@ export const InstructorCourses = () => {
           </div>
         </div>
       </div>
+
+      <CreateCourseModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        onSubmit={handleCreateCourseSubmit}
+        onSaveDraft={handleSaveCourseDraft}
+      />
     </InstructorLayout>
   );
 };

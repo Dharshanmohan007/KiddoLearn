@@ -1,0 +1,1120 @@
+import { Fragment, useEffect, useRef, useState } from "react";
+import { toast } from "react-toastify";
+import {
+  X,
+  Save,
+  Check,
+  Plus,
+  Trash2,
+  ImageIcon,
+  Video,
+  Play,
+  Upload,
+  ChevronDown,
+  ArrowRight,
+  ArrowLeft,
+  FileText,
+  Link2,
+} from "lucide-react";
+import {
+  formatFileSize,
+  readImageFilePreview,
+} from "../../services/instructorCourseService";
+
+const LANGUAGE_OPTIONS = [
+  "English",
+  "Tamil",
+  "Hindi",
+  "Malayalam",
+  "Telugu",
+  "Kannada",
+  "French",
+  "Spanish",
+];
+
+const LEVEL_OPTIONS = ["UG", "PG", "PhD"];
+
+const STEPS = [
+  {
+    number: 1,
+    title: "Basic Details & Authors",
+    subtitle: "Start with course heading, subheading, languages, and creators.",
+  },
+  {
+    number: 2,
+    title: "Course Media",
+    subtitle: "Upload a cover thumbnail and introduction video.",
+  },
+  {
+    number: 3,
+    title: "Outcomes & Includes",
+    subtitle: "Highlight what learners achieve and what the course includes.",
+  },
+  {
+    number: 4,
+    title: "Requirements & Audience",
+    subtitle: "Define prerequisites and who this course is built for.",
+  },
+  {
+    number: 5,
+    title: "Resources & Level",
+    subtitle: "Attach files, helpful links, and choose the academic level.",
+  },
+];
+
+const toInputList = (arr) =>
+  Array.isArray(arr) && arr.length > 0 ? arr : [""];
+
+const getFilledCount = (list) =>
+  list.filter((item) => String(item || "").trim() !== "").length;
+
+function StepperDynamicList({
+  sectionLabel,
+  question,
+  items,
+  setItems,
+  placeholder,
+  addLabel,
+}) {
+  const handleChange = (index, value) => {
+    const next = [...items];
+    next[index] = value;
+    setItems(next);
+  };
+
+  const handleAdd = () => setItems([...items, ""]);
+
+  const handleRemove = (index) => {
+    if (items.length === 1) {
+      setItems([""]);
+      return;
+    }
+    setItems(items.filter((_, i) => i !== index));
+  };
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+          {sectionLabel}
+        </span>
+        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#f0440a]">
+          {getFilledCount(items)} added
+        </span>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+        <label className="mb-3 block text-xs font-medium text-slate-600">
+          {question}
+        </label>
+
+        <div className="space-y-2.5">
+          {items.map((item, index) => (
+            <div key={index} className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-[11px] font-bold text-[#f0440a]">
+                {index + 1}
+              </span>
+              <input
+                type="text"
+                value={item}
+                onChange={(event) => handleChange(index, event.target.value)}
+                placeholder={placeholder}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15"
+              />
+              <button
+                type="button"
+                onClick={() => handleRemove(index)}
+                aria-label={`Remove item ${index + 1}`}
+                className="shrink-0 cursor-pointer p-1 text-slate-400 transition hover:text-red-500"
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={handleAdd}
+          className="mt-3.5 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#f0440a] transition hover:text-[#cf3607]"
+        >
+          <Plus size={14} />
+          {addLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Five-step blurred modal popup for creating or editing a course prior to
+ * Admin approval.
+ */
+export default function CreateCourseModal({
+  isOpen = false,
+  initialCourse = null,
+  ...props
+}) {
+  if (!isOpen) return null;
+  return (
+    <CreateCourseModalDialog
+      key={initialCourse?.id || "new"}
+      initialCourse={initialCourse}
+      {...props}
+    />
+  );
+}
+
+function CreateCourseModalDialog({
+  onClose,
+  onSubmit,
+  onSaveDraft,
+  initialCourse = null,
+}) {
+  const [currentStep, setCurrentStep] = useState(1);
+
+  // Step 1 fields
+  const [heading, setHeading] = useState(
+    () => initialCourse?.title || initialCourse?.heading || ""
+  );
+  const [subHeading, setSubHeading] = useState(
+    () => initialCourse?.description || initialCourse?.subHeading || ""
+  );
+  const [authors, setAuthors] = useState(() =>
+    toInputList(initialCourse?.authors)
+  );
+  const [languages, setLanguages] = useState(() =>
+    Array.isArray(initialCourse?.languages) ? initialCourse.languages : []
+  );
+  const [isLanguageOpen, setIsLanguageOpen] = useState(false);
+
+  // Step 2 fields
+  const [thumbnail, setThumbnail] = useState(null);
+  const [thumbnailPreview, setThumbnailPreview] = useState(
+    () => initialCourse?.image || ""
+  );
+  const [introVideo, setIntroVideo] = useState(null);
+  const [introVideoMeta, setIntroVideoMeta] = useState(
+    () => initialCourse?.introVideo || null
+  );
+
+  // Step 3 fields
+  const [learnItems, setLearnItems] = useState(() =>
+    toInputList(initialCourse?.whatYouWillLearn || initialCourse?.highlights)
+  );
+  const [includesItems, setIncludesItems] = useState(() =>
+    toInputList(initialCourse?.courseIncludes)
+  );
+
+  // Step 4 fields
+  const [prerequisites, setPrerequisites] = useState(() =>
+    toInputList(initialCourse?.prerequisites)
+  );
+  const [audienceItems, setAudienceItems] = useState(() =>
+    toInputList(initialCourse?.whoThisCourseIsFor)
+  );
+
+  // Step 5 fields
+  const [resourceFiles, setResourceFiles] = useState(() =>
+    Array.isArray(initialCourse?.resources?.files)
+      ? initialCourse.resources.files
+      : []
+  );
+  const [youtubeLinks, setYoutubeLinks] = useState(() =>
+    toInputList(initialCourse?.resources?.youtubeLinks)
+  );
+  const [webLinks, setWebLinks] = useState(() =>
+    toInputList(initialCourse?.resources?.webLinks)
+  );
+  const [level, setLevel] = useState(() =>
+    LEVEL_OPTIONS.includes(initialCourse?.level) ? initialCourse.level : ""
+  );
+
+  const contentRef = useRef(null);
+  const languageRef = useRef(null);
+  const thumbnailInputRef = useRef(null);
+  const videoInputRef = useRef(null);
+  const resourceInputRef = useRef(null);
+
+  useEffect(() => {
+    if (contentRef.current) {
+      contentRef.current.scrollTop = 0;
+    }
+  }, [currentStep]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (languageRef.current && !languageRef.current.contains(event.target)) {
+        setIsLanguageOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleLanguageToggle = (language) => {
+    setLanguages((prev) =>
+      prev.includes(language)
+        ? prev.filter((item) => item !== language)
+        : [...prev, language]
+    );
+  };
+
+  const handleThumbnailChange = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setThumbnail(file);
+    const preview = await readImageFilePreview(file);
+    setThumbnailPreview(preview || URL.createObjectURL(file));
+    event.target.value = "";
+  };
+
+  const handleThumbnailRemove = () => {
+    setThumbnail(null);
+    setThumbnailPreview("");
+  };
+
+  const handleVideoChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setIntroVideo(file);
+    setIntroVideoMeta({
+      name: file.name,
+      size: file.size,
+    });
+    event.target.value = "";
+  };
+
+  const handleVideoRemove = () => {
+    setIntroVideo(null);
+    setIntroVideoMeta(null);
+  };
+
+  const handleResourceFilesChange = (event) => {
+    const files = Array.from(event.target.files || []);
+    setResourceFiles((prev) => [...prev, ...files]);
+    event.target.value = "";
+  };
+
+  const handleResourceFileRemove = (index) => {
+    setResourceFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleLinkChange = (list, setList, index, value) => {
+    const next = [...list];
+    next[index] = value;
+    setList(next);
+  };
+
+  const handleAddLink = (list, setList) => setList([...list, ""]);
+
+  const handleRemoveLink = (list, setList, index) => {
+    if (list.length === 1) {
+      setList([""]);
+      return;
+    }
+    setList(list.filter((_, i) => i !== index));
+  };
+
+  const hasIntroVideo = introVideo !== null || Boolean(introVideoMeta?.name);
+  const hasThumbnail = thumbnail !== null || Boolean(thumbnailPreview);
+
+  const completedFields = [
+    heading.trim() !== "",
+    subHeading.trim() !== "",
+    getFilledCount(authors) > 0,
+    languages.length > 0,
+    hasThumbnail,
+    hasIntroVideo,
+    getFilledCount(learnItems) > 0,
+    getFilledCount(includesItems) > 0,
+    getFilledCount(prerequisites) > 0,
+    getFilledCount(audienceItems) > 0,
+    resourceFiles.length > 0 ||
+      getFilledCount(youtubeLinks) > 0 ||
+      getFilledCount(webLinks) > 0,
+    level !== "",
+  ].filter(Boolean).length;
+
+  const progressPercent = Math.round((completedFields / 12) * 100);
+
+  const getCourseData = () => ({
+    id: initialCourse?.id || "",
+    heading: heading.trim(),
+    subHeading: subHeading.trim(),
+    authors: authors.filter((item) => item.trim() !== ""),
+    languages,
+    thumbnail,
+    thumbnailPreview,
+    introVideo: introVideo || introVideoMeta,
+    whatYouWillLearn: learnItems.filter((item) => item.trim() !== ""),
+    courseIncludes: includesItems.filter((item) => item.trim() !== ""),
+    prerequisites: prerequisites.filter((item) => item.trim() !== ""),
+    whoThisCourseIsFor: audienceItems.filter((item) => item.trim() !== ""),
+    resources: {
+      files: resourceFiles,
+      youtubeLinks: youtubeLinks.filter((item) => item.trim() !== ""),
+      webLinks: webLinks.filter((item) => item.trim() !== ""),
+    },
+    level,
+  });
+
+  const handleSaveDraftClick = () => {
+    if (!heading.trim()) {
+      toast.error("Please enter at least a Course Heading before saving a draft.");
+      setCurrentStep(1);
+      return;
+    }
+    onSaveDraft?.(getCourseData());
+    onClose?.();
+  };
+
+  const handleContinue = () => {
+    setCurrentStep((prev) => Math.min(STEPS.length, prev + 1));
+  };
+
+  const handleGoBack = () => {
+    setCurrentStep((prev) => Math.max(1, prev - 1));
+  };
+
+  const handleSubmit = () => {
+    if (!heading.trim()) {
+      toast.error("Course Heading is required.");
+      setCurrentStep(1);
+      return;
+    }
+    if (!subHeading.trim()) {
+      toast.error("Course Sub Heading is required.");
+      setCurrentStep(1);
+      return;
+    }
+    if (languages.length === 0) {
+      toast.error("Please select at least one Course Language.");
+      setCurrentStep(1);
+      return;
+    }
+    if (!level) {
+      toast.error("Please select a Course Level.");
+      setCurrentStep(5);
+      return;
+    }
+    onSubmit?.(getCourseData());
+    onClose?.();
+  };
+
+  const displayedVideoName = introVideo?.name || introVideoMeta?.name || "";
+  const displayedVideoSize =
+    introVideo?.size !== undefined
+      ? formatFileSize(introVideo.size)
+      : introVideoMeta?.sizeLabel || "";
+
+  const currentStepMeta = STEPS[currentStep - 1] || STEPS[0];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-md"
+      role="dialog"
+      aria-modal="true"
+      aria-label={initialCourse ? "Edit Course" : "Create Course"}
+    >
+      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
+        {/* ================= TOP HORIZONTAL STEPPER ================= */}
+        <div className="shrink-0 border-b border-slate-200/80 bg-white px-6 pt-5 pb-4 sm:px-8 sm:pt-6">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-1 items-center">
+              {STEPS.map((step, index) => {
+                const isCompleted = currentStep > step.number;
+                const isActive = currentStep === step.number;
+                const isLast = index === STEPS.length - 1;
+
+                return (
+                  <Fragment key={step.number}>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentStep(step.number)}
+                      aria-label={`Go to step ${step.number}: ${step.title}`}
+                      className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-xs font-bold transition-all sm:h-9 sm:w-9 ${
+                        isCompleted
+                          ? "bg-[#ffe4d9] text-[#f0440a] shadow-xs"
+                          : isActive
+                            ? "border-2 border-[#f0440a] bg-white text-[#f0440a] ring-4 ring-[#ff7650]/20"
+                            : "border border-slate-200 bg-slate-100 text-slate-400 hover:border-slate-300"
+                      }`}
+                    >
+                      {isCompleted ? (
+                        <Check size={15} strokeWidth={2.75} />
+                      ) : (
+                        step.number
+                      )}
+                    </button>
+
+                    {!isLast && (
+                      <div
+                        className={`mx-2 flex-1 sm:mx-3 ${
+                          isCompleted
+                            ? "h-[2px] rounded-full bg-[#ff7650]"
+                            : "h-0 border-t-2 border-dotted border-slate-300"
+                        }`}
+                      />
+                    )}
+                  </Fragment>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close modal"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 hover:text-slate-900"
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <div className="mt-5 flex items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-slate-500">
+                Step{" "}
+                <span className="font-bold text-[#f0440a]">{currentStep}</span>{" "}
+                of {STEPS.length}
+              </p>
+              <h2 className="headfont mt-1 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                {currentStepMeta.title}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {currentStepMeta.subtitle}
+              </p>
+            </div>
+
+            <span className="hidden shrink-0 rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold text-[#f0440a] sm:inline-flex">
+              {progressPercent}% filled
+            </span>
+          </div>
+        </div>
+
+        {/* ================= SCROLLABLE STEP CONTENT ================= */}
+        <div
+          ref={contentRef}
+          className="flex-1 overflow-y-auto bg-white px-6 py-5 sm:px-8 sm:py-6"
+        >
+          {/* ================= STEP 1 OF 5 ================= */}
+          {currentStep === 1 && (
+            <div className="space-y-6">
+              {/* Basic Course Info Fieldset */}
+              <div className="space-y-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  Course Information
+                </span>
+
+                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                  {/* 1. Heading */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Course Heading <span className="text-red-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={heading}
+                        maxLength={80}
+                        onChange={(event) => setHeading(event.target.value)}
+                        placeholder="e.g. Blender 3D: Project-Based Live Session"
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 pr-14 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15"
+                      />
+                      <span className="absolute bottom-2.5 right-3 text-[10px] text-slate-400">
+                        {heading.length}/80
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 2. Sub heading */}
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Course Sub Heading <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={subHeading}
+                      onChange={(event) => setSubHeading(event.target.value)}
+                      placeholder="e.g. Create professional 3D models through practical projects."
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15"
+                    />
+                  </div>
+
+                  {/* 3. Languages */}
+                  <div ref={languageRef}>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                      Course Languages <span className="text-red-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setIsLanguageOpen(!isLanguageOpen)}
+                        className={`flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white px-3.5 py-2 text-left text-sm outline-none transition ${
+                          isLanguageOpen
+                            ? "border-[#f0440a] ring-2 ring-[#f0440a]/15"
+                            : "border-slate-200"
+                        }`}
+                      >
+                        {languages.length === 0 ? (
+                          <span className="text-slate-400">
+                            Select course languages
+                          </span>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {languages.map((language) => (
+                              <span
+                                key={language}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#ff7650]/30 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-[#f0440a]"
+                              >
+                                {language}
+                                <span
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    handleLanguageToggle(language);
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (
+                                      event.key === "Enter" ||
+                                      event.key === " "
+                                    ) {
+                                      event.preventDefault();
+                                      event.stopPropagation();
+                                      handleLanguageToggle(language);
+                                    }
+                                  }}
+                                  className="cursor-pointer text-[#f0440a]/70 hover:text-[#f0440a]"
+                                >
+                                  <X size={12} />
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <ChevronDown
+                          size={16}
+                          className={`shrink-0 text-slate-500 transition ${
+                            isLanguageOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+
+                      {isLanguageOpen && (
+                        <div className="absolute left-0 right-0 top-full z-20 mt-2 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+                          {LANGUAGE_OPTIONS.map((language) => {
+                            const isSelected = languages.includes(language);
+                            return (
+                              <button
+                                key={language}
+                                type="button"
+                                onClick={() => handleLanguageToggle(language)}
+                                className={`flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm transition ${
+                                  isSelected
+                                    ? "bg-indigo-50 font-semibold text-[#f0440a]"
+                                    : "text-slate-800 hover:bg-slate-50"
+                                }`}
+                              >
+                                {language}
+                                <span
+                                  className={`flex h-4 w-4 items-center justify-center rounded border ${
+                                    isSelected
+                                      ? "border-[#f0440a] bg-[#f0440a] text-white"
+                                      : "border-slate-300"
+                                  }`}
+                                >
+                                  {isSelected && (
+                                    <Check size={11} strokeWidth={3} />
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. Authors */}
+              <StepperDynamicList
+                sectionLabel="Course Authors"
+                question="Add everyone who created this course"
+                items={authors}
+                setItems={setAuthors}
+                placeholder="Enter author name"
+                addLabel="Add Another Author"
+              />
+            </div>
+          )}
+
+          {/* ================= STEP 2 OF 5 ================= */}
+          {currentStep === 2 && (
+            <div className="space-y-6">
+              {/* 5. Thumbnail */}
+              <div className="space-y-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  Course Thumbnail
+                </span>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                  <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-600">
+                    <ImageIcon size={15} className="text-[#f0440a]" />
+                    Upload cover image (16:9 ratio · Recommended 1280 × 720)
+                  </div>
+
+                  <input
+                    type="file"
+                    accept="image/png, image/jpeg, image/webp"
+                    ref={thumbnailInputRef}
+                    onChange={handleThumbnailChange}
+                    className="hidden"
+                  />
+
+                  {thumbnailPreview ? (
+                    <div className="relative h-52 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                      <img
+                        src={thumbnailPreview}
+                        alt="Course thumbnail"
+                        className="h-full w-full object-cover"
+                      />
+                      <div className="absolute bottom-3 left-0 right-0 flex justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => thumbnailInputRef.current?.click()}
+                          className="cursor-pointer rounded-full bg-white px-4 py-1.5 text-[11px] font-semibold text-slate-900 shadow-md hover:bg-slate-50"
+                        >
+                          Replace
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleThumbnailRemove}
+                          className="flex cursor-pointer items-center gap-1 rounded-full bg-white px-4 py-1.5 text-[11px] font-semibold text-slate-900 shadow-md hover:bg-slate-50"
+                        >
+                          <Trash2 size={12} />
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => thumbnailInputRef.current?.click()}
+                      className="flex h-48 w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white transition hover:border-[#f0440a] hover:bg-indigo-50/50"
+                    >
+                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-50 text-[#f0440a]">
+                        <Upload size={18} />
+                      </span>
+                      <span className="mt-3 text-xs font-semibold text-slate-900">
+                        Click to upload thumbnail
+                      </span>
+                      <span className="mt-1 text-[11px] text-slate-400">
+                        JPG or PNG
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 6. Introduction video */}
+              <div className="space-y-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  Introduction Video
+                </span>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                  <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-600">
+                    <Video size={15} className="text-[#f0440a]" />
+                    MP4 or MOV · Maximum 500 MB · Up to 5 minutes
+                  </div>
+
+                  <input
+                    type="file"
+                    accept="video/mp4, video/quicktime, video/webm"
+                    ref={videoInputRef}
+                    onChange={handleVideoChange}
+                    className="hidden"
+                  />
+
+                  {hasIntroVideo ? (
+                    <div className="flex h-44 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white px-4">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[#f0440a] text-[#f0440a]">
+                          <Play size={18} fill="currentColor" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="max-w-[220px] truncate text-xs font-semibold text-slate-900">
+                            {displayedVideoName}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            {displayedVideoSize
+                              ? `${displayedVideoSize} · Ready to preview`
+                              : "Ready to preview"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-5 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => videoInputRef.current?.click()}
+                          className="cursor-pointer rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-[11px] font-semibold text-slate-900 hover:bg-slate-100"
+                        >
+                          Replace
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleVideoRemove}
+                          className="flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-4 py-1.5 text-[11px] font-semibold text-slate-900 hover:bg-slate-100"
+                        >
+                          <Trash2 size={12} />
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => videoInputRef.current?.click()}
+                      className="flex h-44 w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white transition hover:border-[#f0440a] hover:bg-indigo-50/50"
+                    >
+                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-50 text-[#f0440a]">
+                        <Upload size={18} />
+                      </span>
+                      <span className="mt-3 text-xs font-semibold text-slate-900">
+                        Click to upload video
+                      </span>
+                      <span className="mt-1 text-[11px] text-slate-400">
+                        MP4 or MOV
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ================= STEP 3 OF 5 ================= */}
+          {currentStep === 3 && (
+            <div className="space-y-6">
+              {/* 7. What you will learn */}
+              <StepperDynamicList
+                sectionLabel="What You Will Learn"
+                question="Add clear, measurable learning outcomes for students"
+                items={learnItems}
+                setItems={setLearnItems}
+                placeholder="e.g. Understand the fundamentals of Blender"
+                addLabel="Add Another Outcome"
+              />
+
+              {/* 8. Course includes */}
+              <StepperDynamicList
+                sectionLabel="Course Includes"
+                question="List everything included with this course"
+                items={includesItems}
+                setItems={setIncludesItems}
+                placeholder="e.g. 12 hours of on-demand video"
+                addLabel="Add Another Item"
+              />
+            </div>
+          )}
+
+          {/* ================= STEP 4 OF 5 ================= */}
+          {currentStep === 4 && (
+            <div className="space-y-6">
+              {/* 9. Pre-requisites */}
+              <StepperDynamicList
+                sectionLabel="Pre-requisites"
+                question="What should students know or have before starting?"
+                items={prerequisites}
+                setItems={setPrerequisites}
+                placeholder="e.g. Basic computer knowledge"
+                addLabel="Add Requirement"
+              />
+
+              {/* 10. Who this course is for */}
+              <StepperDynamicList
+                sectionLabel="Target Audience"
+                question="Describe the learners who will benefit the most"
+                items={audienceItems}
+                setItems={setAudienceItems}
+                placeholder="e.g. Beginners interested in 3D design"
+                addLabel="Add Audience"
+              />
+            </div>
+          )}
+
+          {/* ================= STEP 5 OF 5 ================= */}
+          {currentStep === 5 && (
+            <div className="space-y-6">
+              {/* 11. Resources */}
+              <div className="space-y-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  Resources & Links
+                </span>
+
+                <div className="space-y-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                  {/* Resource files */}
+                  <div>
+                    <div className="mb-2.5 flex items-center gap-2 text-xs font-medium text-slate-600">
+                      <FileText size={15} className="text-[#f0440a]" />
+                      Files (PDF, DOC, PPT, ZIP)
+                    </div>
+
+                    <input
+                      type="file"
+                      multiple
+                      ref={resourceInputRef}
+                      onChange={handleResourceFilesChange}
+                      className="hidden"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => resourceInputRef.current?.click()}
+                      className="flex w-full cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white py-6 transition hover:border-[#f0440a] hover:bg-indigo-50/50"
+                    >
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 text-[#f0440a]">
+                        <Upload size={16} />
+                      </span>
+                      <span className="mt-2.5 text-xs font-semibold text-slate-900">
+                        Click to upload files
+                      </span>
+                      <span className="mt-0.5 text-[11px] text-slate-400">
+                        You can select multiple files
+                      </span>
+                    </button>
+
+                    {resourceFiles.length > 0 && (
+                      <div className="mt-3 space-y-2">
+                        {resourceFiles.map((file, index) => (
+                          <div
+                            key={index}
+                            className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-[#f0440a]">
+                                <FileText size={14} />
+                              </span>
+                              <div>
+                                <p className="max-w-[260px] truncate text-xs font-semibold text-slate-900">
+                                  {file.name}
+                                </p>
+                                <p className="text-[10px] text-slate-400">
+                                  {file.sizeLabel || formatFileSize(file.size)}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleResourceFileRemove(index)}
+                              className="cursor-pointer p-1 text-slate-400 transition hover:text-red-500"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* YouTube links */}
+                  <div>
+                    <div className="mb-2.5 flex items-center gap-2 text-xs font-medium text-slate-600">
+                      <Video size={15} className="text-[#f0440a]" />
+                      YouTube video links
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {youtubeLinks.map((link, index) => (
+                        <div key={index} className="flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-[11px] font-bold text-[#f0440a]">
+                            {index + 1}
+                          </span>
+                          <input
+                            type="url"
+                            value={link}
+                            onChange={(event) =>
+                              handleLinkChange(
+                                youtubeLinks,
+                                setYoutubeLinks,
+                                index,
+                                event.target.value
+                              )
+                            }
+                            placeholder="https://www.youtube.com/watch?v=..."
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRemoveLink(
+                                youtubeLinks,
+                                setYoutubeLinks,
+                                index
+                              )
+                            }
+                            className="shrink-0 cursor-pointer p-1 text-slate-400 transition hover:text-red-500"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleAddLink(youtubeLinks, setYoutubeLinks)
+                      }
+                      className="mt-3 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#f0440a] hover:text-[#cf3607]"
+                    >
+                      <Plus size={14} />
+                      Add YouTube Link
+                    </button>
+                  </div>
+
+                  {/* Web links */}
+                  <div>
+                    <div className="mb-2.5 flex items-center gap-2 text-xs font-medium text-slate-600">
+                      <Link2 size={15} className="text-[#f0440a]" />
+                      Web links
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {webLinks.map((link, index) => (
+                        <div key={index} className="flex items-center gap-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-[11px] font-bold text-[#f0440a]">
+                            {index + 1}
+                          </span>
+                          <input
+                            type="url"
+                            value={link}
+                            onChange={(event) =>
+                              handleLinkChange(
+                                webLinks,
+                                setWebLinks,
+                                index,
+                                event.target.value
+                              )
+                            }
+                            placeholder="https://example.com"
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleRemoveLink(webLinks, setWebLinks, index)
+                            }
+                            className="shrink-0 cursor-pointer p-1 text-slate-400 transition hover:text-red-500"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAddLink(webLinks, setWebLinks)}
+                      className="mt-3 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#f0440a] hover:text-[#cf3607]"
+                    >
+                      <Plus size={14} />
+                      Add Web Link
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* 12. Level */}
+              <div className="space-y-2.5">
+                <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                  Course Level
+                </span>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                    Academic Level <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={level}
+                      onChange={(event) => setLevel(event.target.value)}
+                      className={`w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none transition focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15 ${
+                        level === "" ? "text-slate-400" : "text-slate-900"
+                      }`}
+                    >
+                      <option value="" disabled>
+                        Select level
+                      </option>
+                      {LEVEL_OPTIONS.map((option) => (
+                        <option
+                          key={option}
+                          value={option}
+                          className="text-slate-900"
+                        >
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      size={16}
+                      className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-600"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ================= FOOTER ================= */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200/80 bg-white px-6 py-4 sm:px-8">
+          <div className="flex items-center gap-4">
+            {currentStep > 1 && (
+              <button
+                type="button"
+                onClick={handleGoBack}
+                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-700 transition hover:text-slate-900"
+              >
+                <ArrowLeft size={14} />
+                Go back
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleSaveDraftClick}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-[#f0440a]"
+            >
+              <Save size={14} />
+              Save Draft
+            </button>
+          </div>
+
+          {currentStep < STEPS.length ? (
+            <button
+              type="button"
+              onClick={handleContinue}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#f0440a] px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-[#f0440a]/25 transition hover:bg-[#cf3607]"
+            >
+              Continue
+              <ArrowRight size={14} />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSubmit}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#f0440a] px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-[#f0440a]/25 transition hover:bg-[#cf3607]"
+            >
+              Create Course
+              <Check size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -5,8 +5,13 @@ import {
   CheckCircle2,
   Clock,
   Edit3,
+  ExternalLink,
+  FileText,
   Film,
+  Globe,
   Layers,
+  Link2,
+  Lock,
   PlayCircle,
   Star,
   Upload,
@@ -16,10 +21,31 @@ import InstructorLayout from "../../components/Instructor/InstructorLayout";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import { useAuth } from "../../context/AuthContext";
 import {
+  getApprovalStatus,
   getInstructorCourseById,
   getInstructorCourseLessons,
   getLessonVideoUrl,
+  isCourseApproved,
 } from "../../services/instructorCourseService";
+
+const STATUS_BADGE = {
+  approved: {
+    label: "Approved",
+    className: "bg-emerald-500/15 text-emerald-700",
+  },
+  pending: {
+    label: "Pending Approval",
+    className: "bg-amber-500/15 text-amber-700",
+  },
+  rejected: {
+    label: "Rejected",
+    className: "bg-red-500/15 text-red-700",
+  },
+  draft: {
+    label: "Draft",
+    className: "bg-slate-200 text-slate-700",
+  },
+};
 
 export const InstructorCourseDetails = () => {
   const { courseId } = useParams();
@@ -37,8 +63,11 @@ export const InstructorCourseDetails = () => {
     [course]
   );
 
-  const selectedLesson = activeLesson || allLessons[0] || null;
+  const selectedLesson = activeLesson || allLessons[0] || course?.introVideo || null;
   const videoSrc = getLessonVideoUrl(selectedLesson);
+  const approved = isCourseApproved(course);
+  const statusKey = getApprovalStatus(course);
+  const statusBadge = STATUS_BADGE[statusKey] || STATUS_BADGE.approved;
 
   const discountPercent =
     course?.originalFee && course.originalFee > course.fee
@@ -117,9 +146,13 @@ export const InstructorCourseDetails = () => {
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-5 py-3 text-xs text-slate-300">
                     <span className="truncate font-semibold text-white">
-                      {selectedLesson.title}
+                      {selectedLesson.title ||
+                        selectedLesson.name ||
+                        "Course Intro Video"}
                     </span>
-                    <span className="shrink-0">{selectedLesson.duration}</span>
+                    <span className="shrink-0">
+                      {selectedLesson.duration || "Preview"}
+                    </span>
                   </div>
                 </div>
               )}
@@ -185,6 +218,24 @@ export const InstructorCourseDetails = () => {
                     <p className="mt-2 text-sm leading-relaxed text-slate-600">
                       {course.overview || course.description}
                     </p>
+                    {(course.languages?.length > 0 || course.authors?.length > 0) && (
+                      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                        {course.authors?.length > 0 && (
+                          <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">
+                            By {course.authors.join(", ")}
+                          </span>
+                        )}
+                        {course.languages?.map((lang) => (
+                          <span
+                            key={lang}
+                            className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-[#f0440a]"
+                          >
+                            <Globe className="h-3 w-3" />
+                            {lang}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -193,7 +244,7 @@ export const InstructorCourseDetails = () => {
               {course.highlights?.length > 0 && (
                 <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
                   <h2 className="headfont text-base font-bold text-slate-900">
-                    Course Highlights
+                    What You Will Learn
                   </h2>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     {course.highlights.map((point, index) => (
@@ -209,19 +260,124 @@ export const InstructorCourseDetails = () => {
                 </div>
               )}
 
+              {/* Course Includes, Prerequisites & Audience */}
+              {(course.courseIncludes?.length > 0 ||
+                course.prerequisites?.length > 0 ||
+                course.whoThisCourseIsFor?.length > 0) && (
+                <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-3 sm:p-6">
+                  {course.courseIncludes?.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Course Includes
+                      </h3>
+                      <ul className="mt-2.5 space-y-1.5 text-xs text-slate-700">
+                        {course.courseIncludes.map((item, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f0440a]" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {course.prerequisites?.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Prerequisites
+                      </h3>
+                      <ul className="mt-2.5 space-y-1.5 text-xs text-slate-700">
+                        {course.prerequisites.map((item, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f0440a]" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {course.whoThisCourseIsFor?.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                        Who This Is For
+                      </h3>
+                      <ul className="mt-2.5 space-y-1.5 text-xs text-slate-700">
+                        {course.whoThisCourseIsFor.map((item, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f0440a]" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Uploaded Resources */}
+              {(course.resources?.files?.length > 0 ||
+                course.resources?.youtubeLinks?.length > 0 ||
+                course.resources?.webLinks?.length > 0) && (
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+                  <h2 className="headfont text-base font-bold text-slate-900">
+                    Course Resources
+                  </h2>
+                  <div className="mt-4 space-y-3 text-xs">
+                    {course.resources.files?.map((file, idx) => (
+                      <div
+                        key={`file-${idx}`}
+                        className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5"
+                      >
+                        <span className="inline-flex items-center gap-2 font-semibold text-slate-800">
+                          <FileText className="h-4 w-4 text-[#f0440a]" />
+                          {file.name}
+                        </span>
+                        <span className="text-slate-400">
+                          {file.sizeLabel || ""}
+                        </span>
+                      </div>
+                    ))}
+                    {[
+                      ...(course.resources.youtubeLinks || []),
+                      ...(course.resources.webLinks || []),
+                    ].map((url, idx) => (
+                      <a
+                        key={`link-${idx}`}
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 font-semibold text-[#f0440a] hover:bg-indigo-50/60"
+                      >
+                        <span className="inline-flex min-w-0 items-center gap-2 truncate">
+                          <Link2 className="h-4 w-4 shrink-0" />
+                          <span className="truncate">{url}</span>
+                        </span>
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Curriculum & Uploaded Video Lessons */}
               <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="headfont text-base font-bold text-slate-900">
                     Uploaded Curriculum & Videos
                   </h2>
-                  <Link
-                    to={`/instructor/manage?edit=${course.id}`}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#f0440a] hover:text-[#cf3607]"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    Add Video Lesson
-                  </Link>
+                  {approved ? (
+                    <Link
+                      to={`/instructor/manage?tab=upload&course=${course.id}`}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#f0440a] hover:text-[#cf3607]"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      Add Video Lesson
+                    </Link>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-700">
+                      <Lock className="h-3 w-3" />
+                      Unlocks after Admin Approval
+                    </span>
+                  )}
                 </div>
 
                 {course.curriculum?.length > 0 ? (
@@ -284,15 +440,23 @@ export const InstructorCourseDetails = () => {
                     Course Status
                   </span>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                      course.status === "draft"
-                        ? "bg-amber-500/15 text-amber-700"
-                        : "bg-emerald-500/15 text-emerald-700"
-                    }`}
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${statusBadge.className}`}
                   >
-                    {course.status === "draft" ? "Draft" : "Published"}
+                    {statusBadge.label}
                   </span>
                 </div>
+
+                {!approved && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                    <p className="inline-flex items-center gap-1.5 font-bold">
+                      <Lock className="h-3.5 w-3.5" />
+                      Video Upload Locked
+                    </p>
+                    <p className="mt-1 leading-relaxed">
+                      Once the Admin approves this course, you can upload lessons and recorded videos here.
+                    </p>
+                  </div>
+                )}
 
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -316,13 +480,23 @@ export const InstructorCourseDetails = () => {
                 </div>
 
                 <div className="space-y-2.5">
-                  <Link
-                    to={`/instructor/manage?edit=${course.id}`}
-                    className="flex w-full items-center justify-center gap-2 rounded-full bg-[#f0440a] px-5 py-3 text-sm font-bold text-white shadow-md shadow-[#f0440a]/25 transition hover:bg-[#cf3607]"
-                  >
-                    <Edit3 className="h-4 w-4" />
-                    Edit & Upload Videos
-                  </Link>
+                  {approved ? (
+                    <Link
+                      to={`/instructor/manage?tab=upload&course=${course.id}`}
+                      className="flex w-full items-center justify-center gap-2 rounded-full bg-[#f0440a] px-5 py-3 text-sm font-bold text-white shadow-md shadow-[#f0440a]/25 transition hover:bg-[#cf3607]"
+                    >
+                      <Upload className="h-4 w-4" />
+                      Upload Lesson Videos
+                    </Link>
+                  ) : (
+                    <Link
+                      to={`/instructor/manage?edit=${course.id}`}
+                      className="flex w-full items-center justify-center gap-2 rounded-full bg-[#f0440a] px-5 py-3 text-sm font-bold text-white shadow-md shadow-[#f0440a]/25 transition hover:bg-[#cf3607]"
+                    >
+                      <Edit3 className="h-4 w-4" />
+                      Edit Course Details
+                    </Link>
+                  )}
                   <Link
                     to="/instructor/manage"
                     className="flex w-full items-center justify-center rounded-full border border-slate-200 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"

@@ -169,7 +169,7 @@ export const CourseCard = ({
         </p>
 
         {/* Author Details: Profile Image, Name & Designation */}
-        {instructor && (
+        {/* {instructor && (
           <div className="mt-3 flex items-center gap-2.5 border-t border-slate-200/75 pt-3">
             {instructor.avatar ? (
               <img
@@ -191,7 +191,7 @@ export const CourseCard = ({
               </p>
             </div>
           </div>
-        )}
+        )} */}
       </div>
 
       {/* Bottom Course Amount or Watched Summary (next to rotating button) */}

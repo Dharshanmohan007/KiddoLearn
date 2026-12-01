@@ -5,9 +5,18 @@ import arjunAvatar from "../assets/instructors/arjun-mehta.jpg";
 
 const STORAGE_KEY = "kiddo_instructor_courses";
 const SEED_FLAG_KEY = "kiddo_instructor_courses_seeded_v1";
+const ADMIN_STATUS_OVERRIDES_KEY = "kiddo_admin_course_statuses";
 
 // Session object URLs for locally uploaded <input type="file"> videos & images
 const sessionVideoUrls = new Map();
+
+export const isCourseApproved = (course) =>
+  course?.status === "approved" || course?.status === "published";
+
+export const getApprovalStatus = (course) => {
+  if (!course?.status) return "approved";
+  return course.status === "published" ? "approved" : course.status;
+};
 
 export const GRADE_OPTIONS = [
   { label: "Pre-KG - Std 3", minGrade: 0, maxGrade: 3 },
@@ -35,6 +44,124 @@ export const COVER_PRESETS = [
     id: "coding",
     label: "Coding & Logic",
     src: "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=640&q=75&auto=format&fit=crop",
+  },
+];
+
+export const ADMIN_SAMPLE_COURSES = [
+  {
+    id: "c1",
+    grade: "Std 1 – 5",
+    rating: "4.8",
+    reviews: "12,420",
+    title: "Foundational Maths & Mental Arithmetic",
+    description:
+      "Build strong number sense, fractions, and geometry through interactive visual puzzles and guided practice.",
+    instructor: "Priya Nair",
+    instructorEmail: "priya.nair@learnix.edu",
+    price: "₹499",
+    duration: "21h",
+    enrollments: 640,
+    createdAt: "2026-11-22T10:15:00Z",
+    status: "approved",
+    eduCategory: "CBSE",
+    specialization: "Maths",
+    image:
+      "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c2",
+    grade: "Std 6 – 8",
+    rating: "4.7",
+    reviews: "8,910",
+    title: "Science Explorers: Physics & Living World",
+    description:
+      "Clear concept breakdowns, animated experiments, and chapter-end quizzes aligned to school syllabi.",
+    instructor: "Rohan Kulkarni",
+    instructorEmail: "rohan.k@learnix.edu",
+    price: "₹699",
+    duration: "16h",
+    enrollments: 420,
+    createdAt: "2026-11-24T14:30:00Z",
+    status: "pending",
+    eduCategory: "ICSE",
+    image:
+      "https://images.unsplash.com/photo-1532094349884-543bc11b234d?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c3",
+    grade: "Std 9 – 10",
+    rating: "4.9",
+    reviews: "15,724",
+    title: "Board Exam Mastery: Algebra & Trigonometry",
+    description:
+      "Step-by-step problem solving, timed mock tests, and live doubt sessions for high-scoring board prep.",
+    instructor: "Meera Deshmukh",
+    instructorEmail: "meera.d@learnix.edu",
+    price: "₹899",
+    duration: "28h",
+    enrollments: 890,
+    createdAt: "2026-11-20T09:00:00Z",
+    status: "approved",
+    eduCategory: "State Board",
+    image:
+      "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c4",
+    grade: "Std 11 – 12",
+    rating: "4.8",
+    reviews: "6,340",
+    title: "Senior Secondary Physics & Calculus",
+    description:
+      "Deep conceptual clarity with visual derivations, solved numericals, and mentor-guided weekly tests.",
+    instructor: "Kabir Verma",
+    instructorEmail: "kabir.verma@learnix.edu",
+    price: "₹1,199",
+    duration: "34h",
+    enrollments: 315,
+    createdAt: "2026-11-25T16:45:00Z",
+    status: "pending",
+    eduCategory: "CBSE",
+    image:
+      "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c5",
+    grade: "Std 4 – 10",
+    rating: "4.9",
+    reviews: "9,510",
+    title: "English Grammar, Reading & Writing Studio",
+    description:
+      "Master comprehension, essay writing, and confident communication with structured weekly feedback.",
+    instructor: "Ananya Iyer",
+    instructorEmail: "ananya.iyer@learnix.edu",
+    price: "₹599",
+    duration: "18h",
+    enrollments: 510,
+    createdAt: "2026-11-18T11:20:00Z",
+    status: "approved",
+    eduCategory: "ICSE",
+    image:
+      "https://images.unsplash.com/photo-1513258496099-48168024aec0?w=640&q=75&auto=format&fit=crop",
+  },
+  {
+    id: "c6",
+    grade: "Std 6 – 12",
+    rating: "4.8",
+    reviews: "7,180",
+    title: "Young Coders: Logic, Web & Python",
+    description:
+      "Hands-on coding projects designed for school students to learn programming fundamentals from scratch.",
+    instructor: "Dharshan P M",
+    instructorEmail: "dharshan.pm@sece.ac.in",
+    price: "₹799",
+    duration: "24h",
+    enrollments: 190,
+    createdAt: "2026-11-26T08:10:00Z",
+    status: "rejected",
+    eduCategory: "State Board",
+    image:
+      "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=640&q=75&auto=format&fit=crop",
   },
 ];
 
@@ -352,7 +479,7 @@ const normalizeCourse = (course, user) => {
     ...course,
     lessonsCount,
     instructor: course.instructor || buildInstructorInfo(user),
-    status: course.status || "published",
+    status: course.status || "approved",
     rating: Number(course.rating) || 4.8,
     reviewCount: Number(course.reviewCount) || 0,
     enrolledCount: Number(course.enrolledCount) || 0,
@@ -373,7 +500,7 @@ export const getInstructorCourses = (user = null) => {
 };
 
 export const getPublishedInstructorCourses = (user = null) =>
-  getInstructorCourses(user).filter((course) => course.status !== "draft");
+  getInstructorCourses(user).filter((course) => isCourseApproved(course));
 
 export const getInstructorCourseById = (courseId, user = null) =>
   getInstructorCourses(user).find((course) => course.id === courseId) || null;
@@ -425,6 +552,144 @@ export const saveInstructorCourse = (courseInput, user = null) => {
   return { course: normalized, courses: next };
 };
 
+const inferCategory = (heading = "", user = null) => {
+  const lower = heading.toLowerCase();
+  if (/math|algebra|calc|trig|geom/.test(lower)) return "Mathematics";
+  if (/science|phys|chem|bio/.test(lower)) return "Science";
+  if (/english|grammar|writing|read/.test(lower)) return "English";
+  if (/code|coding|python|web|blender|3d|design|logic/.test(lower)) {
+    return "Coding & Logic";
+  }
+  const spec = user?.profile?.subjectSpecialization;
+  return CATEGORY_OPTIONS.includes(spec) ? spec : "Coding & Logic";
+};
+
+export const createCourseFromModal = async (
+  modalData,
+  { status = "pending", user = null } = {}
+) => {
+  const existing = modalData.id
+    ? getInstructorCourseById(modalData.id, user)
+    : null;
+  const title = (modalData.heading || "").trim();
+  const id =
+    existing?.id ||
+    `inst-${title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "")}-${Date.now().toString(36)}`;
+
+  let image = modalData.thumbnailPreview || existing?.image || COVER_PRESETS[0].src;
+  if (typeof File !== "undefined" && modalData.thumbnail instanceof File) {
+    const dataUrl = await readImageFilePreview(modalData.thumbnail);
+    if (dataUrl) image = dataUrl;
+  }
+
+  let introVideoMeta = existing?.introVideo || null;
+  if (typeof File !== "undefined" && modalData.introVideo instanceof File) {
+    const vidMeta = await extractVideoMetadata(modalData.introVideo);
+    const introId = `intro-${id}`;
+    if (vidMeta.objectUrl) {
+      registerSessionVideoUrl(introId, vidMeta.objectUrl);
+    }
+    introVideoMeta = {
+      id: introId,
+      name: modalData.introVideo.name,
+      size: modalData.introVideo.size,
+      sizeLabel: vidMeta.fileSize || formatFileSize(modalData.introVideo.size),
+      duration: vidMeta.duration,
+    };
+  } else if (modalData.introVideo && typeof modalData.introVideo === "object") {
+    introVideoMeta = modalData.introVideo;
+  } else if (modalData.introVideo === null) {
+    introVideoMeta = null;
+  }
+
+  const serializedFiles = (modalData.resources?.files || []).map((file) => {
+    if (typeof File !== "undefined" && file instanceof File) {
+      return {
+        name: file.name,
+        size: file.size,
+        sizeLabel: formatFileSize(file.size),
+        type: file.type,
+      };
+    }
+    return file;
+  });
+
+  const authors = Array.isArray(modalData.authors) ? modalData.authors : [];
+  const instructorInfo = buildInstructorInfo(user);
+  if (authors.length > 0) {
+    instructorInfo.name = authors[0];
+  }
+
+  const level = modalData.level || existing?.level || "UG";
+  const result = saveInstructorCourse(
+    {
+      ...existing,
+      id,
+      title,
+      description: modalData.subHeading || existing?.description || "",
+      overview: modalData.subHeading || existing?.overview || "",
+      authors,
+      languages: Array.isArray(modalData.languages) ? modalData.languages : [],
+      level,
+      gradeLabel: level,
+      category: existing?.category || inferCategory(title, user),
+      duration: introVideoMeta?.duration || existing?.duration || "Self-paced",
+      fee: existing?.fee ?? 699,
+      originalFee: existing?.originalFee ?? 1299,
+      image,
+      introVideo: introVideoMeta,
+      highlights: modalData.whatYouWillLearn || [],
+      whatYouWillLearn: modalData.whatYouWillLearn || [],
+      courseIncludes: modalData.courseIncludes || [],
+      prerequisites: modalData.prerequisites || [],
+      whoThisCourseIsFor: modalData.whoThisCourseIsFor || [],
+      resources: {
+        files: serializedFiles,
+        youtubeLinks: modalData.resources?.youtubeLinks || [],
+        webLinks: modalData.resources?.webLinks || [],
+      },
+      curriculum: existing?.curriculum || [],
+      instructor: instructorInfo,
+      status,
+      submittedAt:
+        status === "pending"
+          ? new Date().toISOString()
+          : existing?.submittedAt,
+    },
+    user
+  );
+
+  // Preserve custom instructor name if authors[0] was specified
+  if (authors.length > 0) {
+    const updatedList = result.courses.map((c) =>
+      c.id === id ? { ...c, instructor: { ...c.instructor, name: authors[0] } } : c
+    );
+    writeJson(STORAGE_KEY, updatedList);
+    const updatedCourse = updatedList.find((c) => c.id === id);
+    return { course: updatedCourse, courses: updatedList };
+  }
+
+  return result;
+};
+
+export const submitInstructorCourseForApproval = (courseId, user = null) => {
+  const current = getInstructorCourses(user);
+  const next = current.map((c) =>
+    c.id === courseId
+      ? {
+          ...c,
+          status: "pending",
+          submittedAt: new Date().toISOString(),
+        }
+      : c
+  );
+  writeJson(STORAGE_KEY, next);
+  return next;
+};
+
 export const addLessonVideoToCourse = (
   courseId,
   moduleTitle,
@@ -434,6 +699,9 @@ export const addLessonVideoToCourse = (
   const current = getInstructorCourses(user);
   const target = current.find((c) => c.id === courseId);
   if (!target) return null;
+  if (!isCourseApproved(target)) {
+    return { blocked: true, course: target, courses: current };
+  }
 
   const cleanModuleTitle = (moduleTitle || "Module 1: Video Lessons").trim();
   const lessonId =
@@ -497,6 +765,116 @@ export const deleteInstructorCourse = (courseId, user = null) => {
   const next = current.filter((c) => c.id !== courseId);
   writeJson(STORAGE_KEY, next);
   return next;
+};
+
+export const removeLessonVideoFromCourse = (courseId, lessonId, user = null) => {
+  const current = getInstructorCourses(user);
+  const target = current.find((c) => c.id === courseId);
+  if (!target) return null;
+
+  const nextCurriculum = (target.curriculum || [])
+    .map((mod) => ({
+      ...mod,
+      lessons: (mod.lessons || []).filter((l) => l.id !== lessonId),
+    }))
+    .filter((mod) => (mod.lessons || []).length > 0);
+
+  return saveInstructorCourse(
+    { ...target, curriculum: nextCurriculum },
+    user
+  );
+};
+
+export const getAdminCourses = (
+  sampleCourses = ADMIN_SAMPLE_COURSES,
+  user = null
+) => {
+  const overrides = readJson(ADMIN_STATUS_OVERRIDES_KEY, {});
+  const instructorCourses = getInstructorCourses(user)
+    .filter((c) => c.status !== "draft")
+    .map((c) => ({
+      id: c.id,
+      grade: c.gradeLabel || c.level || "UG",
+      rating: Number(c.rating || 4.8).toFixed(1),
+      reviews: (Number(c.reviewCount) || 0).toLocaleString("en-IN"),
+      title: c.title,
+      description: c.description,
+      instructor:
+        c.authors?.length > 0
+          ? c.authors.join(", ")
+          : c.instructor?.name || "Instructor",
+      instructorEmail: user?.email || "instructor@learnix.edu",
+      price: `₹${Number(c.fee || 699).toLocaleString("en-IN")}`,
+      duration: c.duration || "Self-paced",
+      enrollments: Number(c.enrolledCount) || 0,
+      createdAt: c.submittedAt || c.createdAt || new Date().toISOString(),
+      status: getApprovalStatus(c),
+      eduCategory: c.level || c.category || "Course",
+      image: c.image,
+      isInstructorSubmission: true,
+      authors: c.authors || [],
+      languages: c.languages || [],
+      level: c.level || "",
+      introVideo: c.introVideo || null,
+      whatYouWillLearn: c.whatYouWillLearn || c.highlights || [],
+      courseIncludes: c.courseIncludes || [],
+      prerequisites: c.prerequisites || [],
+      whoThisCourseIsFor: c.whoThisCourseIsFor || [],
+      resources: c.resources || null,
+      curriculum: c.curriculum || [],
+    }));
+
+  const normalizedSamples = sampleCourses.map((c) => ({
+    ...c,
+    status: overrides[c.id] || c.status,
+  }));
+
+  // Show instructor pending submissions first, then remaining instructor + sample courses
+  const pendingInstructor = instructorCourses.filter((c) => c.status === "pending");
+  const otherInstructor = instructorCourses.filter((c) => c.status !== "pending");
+  return [...pendingInstructor, ...normalizedSamples, ...otherInstructor];
+};
+
+export const getAdminCourseById = (
+  courseId,
+  sampleCourses = ADMIN_SAMPLE_COURSES,
+  user = null
+) =>
+  getAdminCourses(sampleCourses, user).find(
+    (c) => String(c.id) === String(courseId)
+  ) || null;
+
+export const updateAdminCourseStatus = (
+  courseId,
+  nextStatus,
+  sampleCourses = ADMIN_SAMPLE_COURSES,
+  user = null
+) => {
+  const current = getInstructorCourses(user);
+  const existsInInstructor = current.some(
+    (c) => String(c.id) === String(courseId)
+  );
+
+  if (existsInInstructor) {
+    const next = current.map((c) =>
+      String(c.id) === String(courseId)
+        ? {
+            ...c,
+            status: nextStatus,
+            reviewedAt: new Date().toISOString(),
+          }
+        : c
+    );
+    writeJson(STORAGE_KEY, next);
+  } else {
+    const overrides = readJson(ADMIN_STATUS_OVERRIDES_KEY, {});
+    writeJson(ADMIN_STATUS_OVERRIDES_KEY, {
+      ...overrides,
+      [courseId]: nextStatus,
+    });
+  }
+
+  return getAdminCourses(sampleCourses, user);
 };
 
 export const registerSessionVideoUrl = (lessonId, objectUrl) => {

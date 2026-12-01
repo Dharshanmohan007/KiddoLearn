@@ -8,6 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 export const InstructorLayout = ({
   searchQuery: controlledSearch,
   onSearchChange: controlledOnSearchChange,
+  unboxedMain = false,
   children,
 }) => {
   const { user } = useAuth();
@@ -23,6 +24,7 @@ export const InstructorLayout = ({
     <>
       <PortalLayout
         sidebar={<InstructorSidebar />}
+        unboxedMain={unboxedMain}
         navbar={
           <InstructorNavbar
             searchQuery={searchQuery}
