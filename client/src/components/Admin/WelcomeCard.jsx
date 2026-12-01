@@ -38,7 +38,7 @@ export default function WelcomeCard() {
         {/* <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#ff5a2a]">
           / Welcome /
         </p> */}
-        <h2 className="mt-2 headfont text-xl font-bold leading-snug tracking-tight text-white sm:text-2xl">
+        <h2 className="mt-2 headfont text-xl font-bold leading-snug tracking-tight text-white sm:text-xl">
           <span className="">{getGreeting()},</span>
           <br />
           <span className="text-[#ff5a2a]">{firstName}!</span>

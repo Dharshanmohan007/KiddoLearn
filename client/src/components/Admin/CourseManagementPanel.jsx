@@ -4,11 +4,13 @@ import { toast } from "react-toastify";
 import {
   ArrowUpRight,
   Check,
+  Clock,
   LayoutGrid,
   RefreshCw,
   Search,
   Star,
   Table2,
+  Users,
   X,
 } from "lucide-react";
 
@@ -29,9 +31,12 @@ export const SAMPLE_COURSES = [
     instructor: "Priya Nair",
     instructorEmail: "priya.nair@learnix.edu",
     price: "₹499",
+    duration: "21h",
     enrollments: 640,
     createdAt: "2026-11-22T10:15:00Z",
     status: "approved",
+    eduCategory: "CBSE",
+    specialization: "Maths",
     image:
       "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?w=640&q=75&auto=format&fit=crop",
   },
@@ -46,9 +51,12 @@ export const SAMPLE_COURSES = [
     instructor: "Rohan Kulkarni",
     instructorEmail: "rohan.k@learnix.edu",
     price: "₹699",
+    duration: "16h",
     enrollments: 420,
     createdAt: "2026-11-24T14:30:00Z",
     status: "pending",
+    eduCategory: "ICSE",
+
     image:
       "https://images.unsplash.com/photo-1532094349884-543bc11b234d?w=640&q=75&auto=format&fit=crop",
   },
@@ -63,9 +71,12 @@ export const SAMPLE_COURSES = [
     instructor: "Meera Deshmukh",
     instructorEmail: "meera.d@learnix.edu",
     price: "₹899",
+    duration: "28h",
     enrollments: 890,
     createdAt: "2026-11-20T09:00:00Z",
     status: "approved",
+    eduCategory: "State Board",
+
     image:
       "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=640&q=75&auto=format&fit=crop",
   },
@@ -80,9 +91,12 @@ export const SAMPLE_COURSES = [
     instructor: "Kabir Verma",
     instructorEmail: "kabir.verma@learnix.edu",
     price: "₹1,199",
+    duration: "34h",
     enrollments: 315,
     createdAt: "2026-11-25T16:45:00Z",
     status: "pending",
+    eduCategory: "CBSE",
+
     image:
       "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=640&q=75&auto=format&fit=crop",
   },
@@ -97,9 +111,12 @@ export const SAMPLE_COURSES = [
     instructor: "Ananya Iyer",
     instructorEmail: "ananya.iyer@learnix.edu",
     price: "₹599",
+    duration: "18h",
     enrollments: 510,
     createdAt: "2026-11-18T11:20:00Z",
     status: "approved",
+    eduCategory: "ICSE",
+
     image:
       "https://images.unsplash.com/photo-1513258496099-48168024aec0?w=640&q=75&auto=format&fit=crop",
   },
@@ -114,9 +131,12 @@ export const SAMPLE_COURSES = [
     instructor: "Dharshan P M",
     instructorEmail: "dharshan.pm@sece.ac.in",
     price: "₹799",
+    duration: "24h",
     enrollments: 190,
     createdAt: "2026-11-26T08:10:00Z",
     status: "rejected",
+    eduCategory: "State Board",
+
     image:
       "https://images.unsplash.com/photo-1509062522246-3755977927d7?w=640&q=75&auto=format&fit=crop",
   },
@@ -132,7 +152,7 @@ export const CourseManagementPanel = () => {
     typeof window !== "undefined" &&
     window.matchMedia("(min-width: 1024px)").matches
       ? "table"
-      : "grid"
+      : "grid",
   );
 
   useEffect(() => {
@@ -150,8 +170,8 @@ export const CourseManagementPanel = () => {
   const handleStatusChange = (id, nextStatus) => {
     setCourses((prev) =>
       prev.map((course) =>
-        course.id === id ? { ...course, status: nextStatus } : course
-      )
+        course.id === id ? { ...course, status: nextStatus } : course,
+      ),
     );
     if (nextStatus === "approved") {
       toast.success("Course approved successfully!");
@@ -295,7 +315,7 @@ export const CourseManagementPanel = () => {
                 No courses match the selected filter.
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-6 xl:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-6 xl:grid-cols-4">
                 {filteredCourses.map((course) => {
                   const isPending = course.status === "pending";
                   const isApproved = course.status === "approved";
@@ -304,7 +324,7 @@ export const CourseManagementPanel = () => {
                   return (
                     <article
                       key={course.id}
-                      className="group relative flex flex-col justify-between overflow-hidden rounded-2xl bg-slate-50 p-4 transition-transform duration-300 hover:-translate-y-0.5"
+                      className="group relative flex flex-col justify-between overflow-hidden rounded-2xl bg-slate-50 px-4 pt-3 pb-1 transition-transform duration-300 hover:-translate-y-0.5"
                     >
                       <div>
                         {/* Thumbnail */}
@@ -329,31 +349,41 @@ export const CourseManagementPanel = () => {
                           >
                             {course.status}
                           </span>
+                          <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#0a0605]/80 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-xs">
+                            <Clock className="h-3 w-3 text-[#ffffff]" />
+                            {course.duration || "21h"}
+                          </span>
                         </div>
 
                         {/* Rating row */}
-                        <div className="mt-3.5 flex items-center gap-1.5 text-xs">
-                          <span className="font-semibold text-slate-900">
-                            {course.rating}
-                          </span>
-                          <div className="flex items-center gap-0.5">
-                            {[...Array(5)].map((_, i) => (
-                              <Star
-                                key={i}
-                                className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
-                              />
-                            ))}
+                        <div className="mt-3 flex items-center justify-between gap-1.5 text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-slate-900">
+                              {course.rating}
+                            </span>
+                            <div className="flex items-center gap-0.5">
+                              {[...Array(5)].map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className="h-3 w-3 fill-amber-400 text-amber-400"
+                                />
+                              ))}
+                            </div>
+                            <span className="text-slate-400 text-xs">
+                              ({course.reviews})
+                            </span>
                           </div>
-                          <span className="text-slate-400">
-                            ({course.reviews})
-                          </span>
+                          <div className="flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                            <Users className="h-3.5 w-3.5 shrink-0 text-[#f0440a]" />
+                            <span>{course.enrollments} enrolled</span>
+                          </div>
                         </div>
 
                         {/* Title & Description */}
-                        <h3 className="mt-2 line-clamp-2 text-base font-semibold leading-snug text-slate-900">
+                        <h3 className="mt-1 line-clamp-2 text-base font-semibold leading-snug text-slate-900 truncate">
                           {course.title}
                         </h3>
-                        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-500">
+                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500 truncate">
                           {course.description}
                         </p>
                         <p className="mt-2 text-xs font-medium text-slate-600">
@@ -362,7 +392,7 @@ export const CourseManagementPanel = () => {
                       </div>
 
                       {/* Bottom row: Course Fee + Approve/Reject actions */}
-                      <div className="mt-4 flex items-end justify-between gap-2 pb-1 pr-20">
+                      <div className="mt-2 flex items-end justify-between gap-2 pr-20">
                         <div>
                           <p className="text-[10px] font-medium uppercase tracking-wider text-slate-400">
                             Course Fee
@@ -372,7 +402,7 @@ export const CourseManagementPanel = () => {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 hidden">
                           {(!isApproved || isRejected) && (
                             <button
                               type="button"
@@ -403,7 +433,7 @@ export const CourseManagementPanel = () => {
                       </div>
 
                       {/* Outer card bottom-right concave curved cutout matching Landing Courses */}
-                      <div className="absolute bottom-0 right-0 z-10 flex h-[76px] w-[76px] items-center justify-center rounded-tl-[34px] bg-white pl-1.5 pt-1.5">
+                      <div className="absolute bottom-0 right-0 z-10 flex h-[70px] w-[70px] items-center justify-center rounded-tl-[34px] bg-white pl-1.5 ">
                         <span
                           aria-hidden="true"
                           style={CUTOUT_FILLET}
@@ -423,7 +453,7 @@ export const CourseManagementPanel = () => {
                           }
                           title="View course details"
                           aria-label={`View details for ${course.title}`}
-                          className="group/badge relative flex h-[60px] w-[60px] shrink-0 cursor-pointer items-center justify-center rounded-full"
+                          className="group/badge relative flex h-[60px] w-[60px] shrink-0 cursor-pointer items-center justify-center rounded-full mt-1"
                         >
                           <svg
                             viewBox="0 0 100 100"
@@ -471,7 +501,7 @@ export const CourseManagementPanel = () => {
                 <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500 whitespace-nowrap">
                   <th className="py-3.5 px-5">Course</th>
                   <th className="py-3.5 px-4">Instructor</th>
-                  <th className="py-3.5 px-4">Fee &amp; Rating</th>
+                  <th className="py-3.5 px-4">Category</th>
                   <th className="py-3.5 px-4">Submitted Date</th>
                   <th className="py-3.5 px-4">Approval Status</th>
                   <th className="py-3.5 px-5 text-right">Actions</th>
@@ -494,10 +524,7 @@ export const CourseManagementPanel = () => {
                     const isRejected = course.status === "rejected";
 
                     return (
-                      <tr
-                        key={course.id}
-                        className="transition-colors"
-                      >
+                      <tr key={course.id} className="transition-colors">
                         {/* Thumbnail & Title */}
                         <td className="py-4 px-5">
                           <div className="flex items-center gap-3">
@@ -529,12 +556,8 @@ export const CourseManagementPanel = () => {
 
                         {/* Fee & Rating */}
                         <td className="py-4 px-4">
-                          <p className="font-bold text-slate-900">
-                            {course.price}
-                          </p>
-                          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
-                            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                            {course.rating} ({course.reviews})
+                          <p className="font-semibold text-slate-700">
+                            {course.eduCategory}
                           </p>
                         </td>
 
