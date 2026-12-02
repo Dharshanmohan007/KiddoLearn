@@ -114,6 +114,22 @@ export default function CourseDetailsSidebarCard({
     Array.isArray(course.resources) && course.resources.length > 0
       ? course.resources
       : DEFAULT_COURSE_RESOURCES;
+  const learningOutcomes =
+    Array.isArray(course.whatYouWillLearn) && course.whatYouWillLearn.length > 0
+      ? course.whatYouWillLearn
+      : LEARNING_OUTCOMES;
+  const courseIncludes =
+    Array.isArray(course.courseIncludes) && course.courseIncludes.length > 0
+      ? course.courseIncludes
+      : COURSE_INCLUDES;
+  const prerequisites =
+    Array.isArray(course.prerequisites) && course.prerequisites.length > 0
+      ? course.prerequisites
+      : PREREQUISITES;
+  const whoThisIsFor =
+    Array.isArray(course.targetAudience) && course.targetAudience.length > 0
+      ? course.targetAudience
+      : WHO_THIS_IS_FOR;
 
   const handleInstructorClick = () => {
     if (course.instructorId) {
@@ -242,6 +258,18 @@ export default function CourseDetailsSidebarCard({
           {course.description}
         </p>
 
+        {isRejected && course.rejectionReason && (
+          <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/80 p-3 text-xs text-red-800">
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+            <div>
+              <p className="font-bold">Rejection Reason</p>
+              <p className="mt-0.5 leading-relaxed text-red-700">
+                {course.rejectionReason}
+              </p>
+            </div>
+          </div>
+        )}
+
         <dl className="mb-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-1.5">
@@ -318,7 +346,7 @@ export default function CourseDetailsSidebarCard({
           </h2>
 
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-            {LEARNING_OUTCOMES.map((item) => (
+            {learningOutcomes.map((item) => (
               <div
                 key={item}
                 className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-white/85"
@@ -342,7 +370,7 @@ export default function CourseDetailsSidebarCard({
               </h3>
             </div>
             <ul className="mt-3.5 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-              {COURSE_INCLUDES.map((item) => (
+              {courseIncludes.map((item) => (
                 <li
                   key={item}
                   className="flex items-center gap-2.5 text-xs text-slate-600"
@@ -365,7 +393,7 @@ export default function CourseDetailsSidebarCard({
                 </h3>
               </div>
               <ul className="mt-3.5 space-y-2.5">
-                {PREREQUISITES.map((item) => (
+                {prerequisites.map((item) => (
                   <li
                     key={item}
                     className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-600"
@@ -387,7 +415,7 @@ export default function CourseDetailsSidebarCard({
                 </h3>
               </div>
               <ul className="mt-3.5 space-y-2.5">
-                {WHO_THIS_IS_FOR.map((item) => (
+                {whoThisIsFor.map((item) => (
                   <li
                     key={item}
                     className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-600"
@@ -424,8 +452,8 @@ export default function CourseDetailsSidebarCard({
                 <li key={res.id}>
                   <a
                     href={res.url || "#"}
-                    target={isLink ? "_blank" : undefined}
-                    rel={isLink ? "noopener noreferrer" : undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     onClick={(e) => {
                       if (!res.url || res.url.startsWith("#")) e.preventDefault();
                     }}

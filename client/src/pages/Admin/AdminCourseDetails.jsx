@@ -1,52 +1,140 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
-import { CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, RefreshCw, XCircle } from "lucide-react";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import CourseVideoModal from "../../components/common/CourseVideoModal";
 import CourseDetailsSidebarCard from "../../components/Admin/CourseDetailsSidebarCard";
 import CourseCurriculumSection from "../../components/Admin/CourseCurriculumSection";
-import { SAMPLE_COURSES } from "../../components/Admin/CourseManagementPanel";
+import RejectCourseModal from "../../components/Admin/RejectCourseModal";
+import { normalizeCourse } from "../../utils/courseNormalizer";
 
-const PREVIEW_LESSONS = [
-  {
-    id: "l1",
-    title: "Welcome to the Course & Syllabus Roadmap",
-    duration: "04:20",
-    videoUrl:
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-  },
-  {
-    id: "l4",
-    title: "Step-by-Step Method Breakdown",
-    duration: "24:10",
-    videoUrl:
-      "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
-  },
-];
+const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
 export default function AdminCourseDetails({ courseId }) {
   const location = useLocation();
-  const initialCourse =
-    location.state?.course ||
-    SAMPLE_COURSES.find((c) => String(c.id) === String(courseId)) ||
-    null;
-
-  const [course, setCourse] = useState(initialCourse);
+  const [course, setCourse] = useState(location.state?.course || null);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [activeLesson, setActiveLesson] = useState(PREVIEW_LESSONS[0]);
+  const [activeLesson, setActiveLesson] = useState(null);
 
-  const handleStatusChange = (nextStatus) => {
-    if (!course) return;
-    setCourse((prev) => (prev ? { ...prev, status: nextStatus } : prev));
-    if (nextStatus === "approved") toast.success("Course approved!");
-    else toast.warn("Course rejected!");
+  useEffect(() => {
+    let active = true;
+    const fetchCourseDetails = async () => {
+      if (!courseId) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      try {
+        const token = localStorage.getItem("kiddo_key");
+        const res = await fetch(`${API_URL}/courses/${courseId}`, {
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        const data = await res.json();
+        if (active && res.ok && data.success && data.data) {
+          setCourse(normalizeCourse(data.data));
+        }
+      } catch (err) {
+        console.error("Failed to fetch course details:", err);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    fetchCourseDetails();
+    return () => {
+      active = false;
+    };
+  }, [courseId]);
+
+  const submitStatusChange = async (nextStatus, reason = "") => {
+    if (!course) return false;
+    const action = nextStatus === "approved" ? "approve" : "reject";
+    setActionLoading(true);
+    try {
+      const token = localStorage.getItem("kiddo_key");
+      const res = await fetch(`${API_URL}/courses/${course.id}/${action}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body:
+          nextStatus === "rejected" ? JSON.stringify({ reason }) : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || `Failed to ${action} course`);
+
+      setCourse((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: nextStatus,
+              rejectionReason: nextStatus === "rejected" ? reason : "",
+            }
+          : prev
+      );
+      if (nextStatus === "approved") toast.success("Course approved!");
+      else toast.warn("Course rejected!");
+      return true;
+    } catch (err) {
+      toast.error(err.message || "Failed to update course status");
+      return false;
+    } finally {
+      setActionLoading(false);
+    }
   };
 
-  const handleOpenPreview = (lesson = PREVIEW_LESSONS[0]) => {
-    setActiveLesson(lesson);
+  const handleStatusChange = async (nextStatus) => {
+    if (nextStatus === "rejected") {
+      setRejectModalOpen(true);
+      return;
+    }
+    await submitStatusChange(nextStatus);
+  };
+
+  const handleConfirmReject = async (reason) => {
+    const ok = await submitStatusChange("rejected", reason);
+    if (ok) setRejectModalOpen(false);
+  };
+
+  const handleOpenPreview = (lesson) => {
+    const targetLesson =
+      lesson && lesson.videoUrl
+        ? lesson
+        : {
+            id: "intro",
+            title: `${course?.title || "Course"} — Intro Preview`,
+            duration: course?.duration || "Intro",
+            videoUrl:
+              course?.videoUrl ||
+              "https://www.w3schools.com/html/mov_bbb.mp4",
+          };
+    setActiveLesson(targetLesson);
     setModalOpen(true);
   };
+
+  const modalLessons = [
+    ...(course?.videoUrl
+      ? [
+          {
+            id: "intro",
+            title: `${course.title} — Intro Preview`,
+            duration: course.duration || "Intro",
+            videoUrl: course.videoUrl,
+          },
+        ]
+      : []),
+    ...(course?.chapters || []).flatMap((ch) =>
+      (ch.lessons || []).filter((l) => l.videoUrl)
+    ),
+  ];
 
   return (
     <div className="flex min-w-0 flex-col space-y-4 p-3.5 sm:space-y-6 sm:p-6 lg:h-full lg:p-7">
@@ -65,7 +153,7 @@ export default function AdminCourseDetails({ courseId }) {
           <div className="flex items-center gap-2 sm:gap-2.5">
             <button
               type="button"
-              disabled={course.status === "approved"}
+              disabled={actionLoading || course.status === "approved"}
               onClick={() => handleStatusChange("approved")}
               className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
             >
@@ -74,7 +162,7 @@ export default function AdminCourseDetails({ courseId }) {
             </button>
             <button
               type="button"
-              disabled={course.status === "rejected"}
+              disabled={actionLoading || course.status === "rejected"}
               onClick={() => handleStatusChange("rejected")}
               className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
             >
@@ -85,7 +173,12 @@ export default function AdminCourseDetails({ courseId }) {
         )}
       </div>
 
-      {!course ? (
+      {loading && !course ? (
+        <div className="flex flex-col items-center justify-center py-16 text-sm text-slate-400">
+          <RefreshCw className="mb-2 h-6 w-6 animate-spin text-[#f0440a]" />
+          Loading course details...
+        </div>
+      ) : !course ? (
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
           Course record not found.
         </div>
@@ -95,7 +188,7 @@ export default function AdminCourseDetails({ courseId }) {
           <div className="min-w-0 lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-1">
             <CourseDetailsSidebarCard
               course={course}
-              onPreviewClick={() => handleOpenPreview(PREVIEW_LESSONS[0])}
+              onPreviewClick={() => handleOpenPreview()}
               onStatusChange={handleStatusChange}
             />
           </div>
@@ -104,14 +197,9 @@ export default function AdminCourseDetails({ courseId }) {
           <div className="min-w-0 lg:col-span-5 lg:h-full lg:overflow-y-auto lg:pr-1">
             <CourseCurriculumSection
               course={course}
-              onPlayLesson={(lesson) =>
-                handleOpenPreview({
-                  id: lesson.id,
-                  title: lesson.title,
-                  duration: lesson.duration,
-                  videoUrl: PREVIEW_LESSONS[0].videoUrl,
-                })
-              }
+              chapters={course.chapters}
+              loading={loading}
+              onPlayLesson={handleOpenPreview}
             />
           </div>
         </div>
@@ -122,9 +210,18 @@ export default function AdminCourseDetails({ courseId }) {
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         course={course}
-        lessons={PREVIEW_LESSONS}
+        lessons={modalLessons}
         activeLesson={activeLesson}
         onSelectLesson={setActiveLesson}
+      />
+
+      {/* Reject Reason Modal */}
+      <RejectCourseModal
+        open={rejectModalOpen}
+        courseTitle={course?.title}
+        loading={actionLoading}
+        onClose={() => setRejectModalOpen(false)}
+        onConfirm={handleConfirmReject}
       />
     </div>
   );
