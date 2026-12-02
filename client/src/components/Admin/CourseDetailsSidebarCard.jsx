@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import StarRating from "../common/StarRating";
 import {
   BookOpen,
   Calendar,
@@ -19,14 +20,17 @@ import {
   XCircle,
 } from "lucide-react";
 
+const API_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
+
 const CUT_BOX =
   "[clip-path:polygon(8%_0,100%_0,100%_74%,92%_100%,0_100%,0_26%)]";
 
-const RATING_BREAKDOWN = [
-  { stars: 5, pct: 88 },
-  { stars: 4, pct: 9 },
-  { stars: 3, pct: 2 },
-  { stars: 2, pct: 1 },
+const EMPTY_RATING_BREAKDOWN = [
+  { stars: 5, pct: 0 },
+  { stars: 4, pct: 0 },
+  { stars: 3, pct: 0 },
+  { stars: 2, pct: 0 },
   { stars: 1, pct: 0 },
 ];
 const LEARNING_OUTCOMES = [
@@ -153,6 +157,47 @@ export default function CourseDetailsSidebarCard({
     });
   };
 
+  const [feedbackStats, setFeedbackStats] = useState({
+    averageRating: null,
+    ratingsCount: null,
+    breakdown: EMPTY_RATING_BREAKDOWN,
+  });
+
+  useEffect(() => {
+    if (!course?.id) return undefined;
+    let active = true;
+
+    fetch(`${API_URL}/feedback?courseId=${encodeURIComponent(course.id)}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (!active || !json?.success) return;
+        setFeedbackStats({
+          averageRating: Number(json.averageRating) || 0,
+          ratingsCount: Number(json.ratingsCount) || 0,
+          breakdown:
+            Array.isArray(json.breakdown) && json.breakdown.length > 0
+              ? json.breakdown
+              : EMPTY_RATING_BREAKDOWN,
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [course?.id]);
+
+  const displayRating =
+    feedbackStats.averageRating !== null
+      ? feedbackStats.averageRating > 0
+        ? feedbackStats.averageRating.toFixed(1)
+        : "0.0"
+      : course.rating || "0.0";
+  const displayReviews =
+    feedbackStats.ratingsCount !== null
+      ? feedbackStats.ratingsCount.toLocaleString("en-IN")
+      : course.reviews || "0";
+
   return (
     <div className="min-w-0 space-y-4">
       <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
@@ -226,15 +271,11 @@ export default function CourseDetailsSidebarCard({
         <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5">
             <span className="font-bold text-slate-900">
-              {course.rating || "4.8"}
+              {displayRating}
             </span>
-            <div className="flex items-center gap-0.5 text-amber-400">
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} className="h-3.5 w-3.5 fill-current" />
-              ))}
-            </div>
+            <StarRating rating={displayRating} sizeClass="h-3.5 w-3.5" />
             <span className="text-slate-400">
-              ({(course.reviewsCount || 1240).toLocaleString()})
+              ({displayReviews})
             </span>
           </div>
 
@@ -499,26 +540,19 @@ export default function CourseDetailsSidebarCard({
               </p>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="headfont text-2xl font-bold text-slate-900">
-                  {course.rating || "4.8"}
+                  {displayRating}
                 </span>
                 <span className="text-xs text-slate-500">
-                  ({course.reviews || "12,420"} reviews)
+                  ({displayReviews} {Number(displayReviews.replace(/,/g, "")) === 1 ? "review" : "reviews"})
                 </span>
               </div>
             </div>
 
-            <div className="flex items-center gap-0.5">
-              {[...Array(5)].map((_, i) => (
-                <Star
-                  key={i}
-                  className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
-                />
-              ))}
-            </div>
+            <StarRating rating={displayRating} sizeClass="h-3.5 w-3.5" />
           </div>
 
           <div className="mt-3.5 space-y-2">
-            {RATING_BREAKDOWN.map((row) => (
+            {feedbackStats.breakdown.map((row) => (
               <div key={row.stars} className="flex items-center gap-2 text-xs">
                 <span className="flex w-7 shrink-0 items-center gap-1 font-semibold text-slate-700">
                   {row.stars}

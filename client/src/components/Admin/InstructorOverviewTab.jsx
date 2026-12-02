@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import StarRating from "../common/StarRating";
 import {
   ArrowUpRight,
   Award,
@@ -25,32 +26,15 @@ const DEFAULT_EXPERTISE = [
   "Doubt Resolution",
 ];
 
-const FEEDBACK_METRICS = [
-  { label: "Instructor clarity", pct: 96 },
-  { label: "Content quality", pct: 94 },
-  { label: "Practical value", pct: 97 },
-  { label: "Response rate", pct: 89 },
-];
+const API_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
-const SAMPLE_REVIEWS = [
-  {
-    id: "rev-1",
-    initials: "NK",
-    name: "Nisha Kapoor",
-    meta: "Verified learner • 2 weeks ago",
-    rating: "5.0",
-    quote:
-      "The structured visual lessons made every concept click. Very clear, patient, and engaging explanations.",
-  },
-  {
-    id: "rev-2",
-    initials: "RM",
-    name: "Rahul Menon",
-    meta: "Verified learner • 1 month ago",
-    rating: "5.0",
-    quote:
-      "Excellent pacing and thoughtful practice worksheets. The chapter tests were super helpful.",
-  },
+const EMPTY_BREAKDOWN = [
+  { stars: 5, count: 0, pct: 0 },
+  { stars: 4, count: 0, pct: 0 },
+  { stars: 3, count: 0, pct: 0 },
+  { stars: 2, count: 0, pct: 0 },
+  { stars: 1, count: 0, pct: 0 },
 ];
 
 export default function InstructorOverviewTab({
@@ -61,6 +45,47 @@ export default function InstructorOverviewTab({
   onOpenCourse,
 }) {
   const profile = instructor?.profile || {};
+  const [feedbackData, setFeedbackData] = useState({
+    averageRating: 0,
+    ratingsCount: 0,
+    breakdown: EMPTY_BREAKDOWN,
+    reviews: [],
+    loading: false,
+  });
+
+  useEffect(() => {
+    const instructorId = instructor?.id || instructor?._id;
+    if (!instructorId) return undefined;
+    let active = true;
+
+    setFeedbackData((prev) => ({ ...prev, loading: true }));
+    fetch(`${API_URL}/feedback?instructorId=${encodeURIComponent(instructorId)}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (!active) return;
+        if (json?.success) {
+          setFeedbackData({
+            averageRating: Number(json.averageRating) || 0,
+            ratingsCount: Number(json.ratingsCount) || 0,
+            breakdown:
+              Array.isArray(json.breakdown) && json.breakdown.length > 0
+                ? json.breakdown
+                : EMPTY_BREAKDOWN,
+            reviews: Array.isArray(json.data) ? json.data : [],
+            loading: false,
+          });
+        } else {
+          setFeedbackData((prev) => ({ ...prev, loading: false }));
+        }
+      })
+      .catch(() => {
+        if (active) setFeedbackData((prev) => ({ ...prev, loading: false }));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [instructor?.id, instructor?._id]);
   const fullName =
     `${profile.firstName || ""} ${profile.lastName || ""}`.trim() ||
     instructor?.name ||
@@ -260,7 +285,7 @@ export default function InstructorOverviewTab({
                         <td className="px-3">
                           <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
                             <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                            {course.rating || "4.8"}
+                            {course.rating || "0.0"}
                           </span>
                         </td>
                         <td className="px-3 font-semibold text-slate-800">
@@ -306,22 +331,29 @@ export default function InstructorOverviewTab({
 
           <div className="mt-4 flex flex-col gap-5 rounded-2xl bg-slate-50/80 p-4 sm:flex-row sm:items-center sm:p-5">
             <div className="shrink-0 text-center sm:pr-4 sm:border-r sm:border-slate-200">
-              <p className="headfont text-3xl font-bold text-slate-900">4.9</p>
-              <div className="mt-1 flex items-center justify-center gap-0.5 text-amber-400">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="h-3.5 w-3.5 fill-current" />
-                ))}
-              </div>
+              <p className="headfont text-3xl font-bold text-slate-900">
+                {feedbackData.averageRating > 0
+                  ? feedbackData.averageRating.toFixed(1)
+                  : "0.0"}
+              </p>
+              <StarRating
+                rating={feedbackData.averageRating}
+                sizeClass="h-3.5 w-3.5"
+                className="mt-1 justify-center"
+              />
               <p className="mt-1 text-[11px] text-slate-400">
-                Across all published courses
+                {feedbackData.ratingsCount}{" "}
+                {feedbackData.ratingsCount === 1 ? "review" : "reviews"} across courses
               </p>
             </div>
 
             <div className="flex-1 space-y-2.5">
-              {FEEDBACK_METRICS.map((m) => (
-                <div key={m.label} className="space-y-1 text-xs">
+              {feedbackData.breakdown.map((m) => (
+                <div key={m.stars} className="space-y-1 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-medium text-slate-700">{m.label}</span>
+                    <span className="font-medium text-slate-700">
+                      {m.stars} {m.stars === 1 ? "Star" : "Stars"}
+                    </span>
                     <span className="font-semibold text-slate-600">{m.pct}%</span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200/70">
@@ -335,33 +367,73 @@ export default function InstructorOverviewTab({
             </div>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {SAMPLE_REVIEWS.map((rev) => (
-              <div
-                key={rev.id}
-                className="rounded-xl border border-slate-100 bg-slate-50/50 p-3.5 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0a0605] text-[10px] font-bold text-white">
-                      {rev.initials}
-                    </span>
-                    <div>
-                      <p className="font-semibold text-slate-900">{rev.name}</p>
-                      <p className="text-[10px] text-slate-400">{rev.meta}</p>
+          {feedbackData.loading ? (
+            <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#f0440a]" />
+              Loading student feedback...
+            </div>
+          ) : feedbackData.reviews.length > 0 ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {feedbackData.reviews.slice(0, 6).map((rev) => {
+                const stProfile = rev.student?.profile || {};
+                const stName =
+                  `${stProfile.firstName || ""} ${stProfile.lastName || ""}`.trim() ||
+                  rev.student?.email ||
+                  "Student";
+                const initials = stName
+                  .split(" ")
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((p) => p[0]?.toUpperCase())
+                  .join("") || "ST";
+                const courseTitle = rev.course?.heading || "Course";
+                const dateLabel = rev.updatedAt
+                  ? new Date(rev.updatedAt).toLocaleDateString("en-IN", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "";
+
+                return (
+                  <div
+                    key={rev._id}
+                    className="rounded-xl border border-slate-100 bg-slate-50/50 p-3.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0a0605] text-[10px] font-bold text-white">
+                          {initials}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-900">
+                            {stName}
+                          </p>
+                          <p className="truncate text-[10px] text-slate-400">
+                            {courseTitle}
+                            {dateLabel ? ` · ${dateLabel}` : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 font-bold text-slate-800">
+                        <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                        {Number(rev.rating || 0).toFixed(1)}
+                      </span>
                     </div>
+                    {rev.description && (
+                      <p className="mt-2.5 leading-relaxed text-slate-600">
+                        "{rev.description}"
+                      </p>
+                    )}
                   </div>
-                  <span className="inline-flex items-center gap-1 font-bold text-slate-800">
-                    <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                    {rev.rating}
-                  </span>
-                </div>
-                <p className="mt-2.5 leading-relaxed text-slate-600">
-                  "{rev.quote}"
-                </p>
-              </div>
-            ))}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="mt-4 rounded-xl border border-dashed border-slate-200 py-5 text-center text-xs text-slate-500">
+              No student feedback submitted for this instructor's courses yet.
+            </p>
+          )}
         </section>
       </div>
 

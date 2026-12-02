@@ -1,5 +1,6 @@
 import React from "react";
-import { ArrowUpRight, Clock, RefreshCw, Star, Users } from "lucide-react";
+import { ArrowUpRight, Clock, RefreshCw, Users } from "lucide-react";
+import StarRating from "../common/StarRating";
 
 const CUTOUT_FILLET = {
   background:
@@ -82,14 +83,7 @@ export default function InstructorCoursesTab({
                       <span className="font-semibold text-slate-900">
                         {course.rating}
                       </span>
-                      <div className="flex items-center gap-0.5">
-                        {[...Array(5)].map((_, i) => (
-                          <Star
-                            key={i}
-                            className="h-3 w-3 fill-amber-400 text-amber-400"
-                          />
-                        ))}
-                      </div>
+                      <StarRating rating={course.rating} sizeClass="h-3 w-3" />
                       <span className="text-xs text-slate-400">
                         ({course.reviews})
                       </span>

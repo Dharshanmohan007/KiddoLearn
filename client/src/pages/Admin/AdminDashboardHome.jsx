@@ -40,7 +40,7 @@ export const AdminDashboardHome = () => {
     ? {
         totalEnrolled: overview.studentsEnrolled ?? 0,
         publishedCount: overview.publishedCourses ?? 0,
-        avgRating: 4.8,
+        avgRating: overview.avgRating ?? 0,
         totalVideos: overview.uploadedVideos ?? 0,
       }
     : undefined;

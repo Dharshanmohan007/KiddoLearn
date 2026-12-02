@@ -79,6 +79,9 @@ export function normalizeCourse(doc) {
       }))
     : [];
 
+  const avgRatingNum = Number(doc.averageRating) || 0;
+  const revCount = Number(doc.ratingsCount) || 0;
+
   return {
     id: doc._id || doc.id,
     title: doc.heading || doc.title || "Untitled Course",
@@ -104,10 +107,9 @@ export function normalizeCourse(doc) {
         ? formatDurationSeconds(doc.totalDuration)
         : doc.duration || "Intro Preview",
     lecturesCount: doc.lecturesCount ?? 0,
-    // Rating & Reviews remain static until separate Feedback schema is integrated
-    rating: "4.8",
-    reviewsCount: 1240,
-    reviews: "1,240",
+    rating: avgRatingNum > 0 ? avgRatingNum.toFixed(1) : "0.0",
+    reviewsCount: revCount,
+    reviews: revCount.toLocaleString("en-IN"),
     enrollments:
       typeof doc.enrolledCount === "number"
         ? doc.enrolledCount

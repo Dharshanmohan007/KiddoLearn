@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { normalizeCourse } from "../../utils/courseNormalizer";
 import RejectCourseModal from "./RejectCourseModal";
+import StarRating from "../common/StarRating";
 
 const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
@@ -446,14 +447,7 @@ export const CourseManagementPanel = () => {
                             <span className="font-semibold text-slate-900">
                               {course.rating}
                             </span>
-                            <div className="flex items-center gap-0.5">
-                              {[...Array(5)].map((_, i) => (
-                                <Star
-                                  key={i}
-                                  className="h-3 w-3 fill-amber-400 text-amber-400"
-                                />
-                              ))}
-                            </div>
+                            <StarRating rating={course.rating} sizeClass="h-3 w-3" />
                             <span className="text-slate-400 text-xs">
                               ({course.reviews})
                             </span>
