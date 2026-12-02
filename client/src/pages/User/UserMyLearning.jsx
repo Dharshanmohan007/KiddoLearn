@@ -1,14 +1,19 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { BookOpen, Search } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import UserLayout from "../../components/User/UserLayout";
 import CourseCard from "../../components/User/CourseCard";
+import CourseFilterBar from "../../components/User/CourseFilterBar";
 import {
   getMyLearningCourses,
   getSavedCourseIds,
   toggleSavedCourseId,
 } from "../../services/learningService";
+import {
+  DEFAULT_COURSE_FILTERS,
+  filterAndSortCourses,
+} from "../../utils/courseFilters";
 
 const LEARNING_TABS = [
   { id: "all", label: "All" },
@@ -20,6 +25,7 @@ const LEARNING_TABS = [
 export const UserMyLearning = () => {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
+  const [filters, setFilters] = useState(DEFAULT_COURSE_FILTERS);
   const [filterTab, setFilterTab] = useState("all");
   const [savedIds, setSavedIds] = useState(getSavedCourseIds);
 
@@ -41,40 +47,35 @@ export const UserMyLearning = () => {
     });
   };
 
-  const searchFilteredPool = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return learningEntries;
-    return learningEntries.filter(({ course }) => {
-      return (
-        course.title.toLowerCase().includes(query) ||
-        course.description.toLowerCase().includes(query) ||
-        course.gradeLabel.toLowerCase().includes(query) ||
-        course.category?.toLowerCase().includes(query) ||
-        course.instructor?.name.toLowerCase().includes(query)
-      );
-    });
-  }, [learningEntries, searchQuery]);
+  const filteredPool = useMemo(
+    () =>
+      filterAndSortCourses(
+        learningEntries,
+        { searchQuery, filters },
+        (entry) => entry.course
+      ),
+    [learningEntries, searchQuery, filters]
+  );
 
   const tabCounts = useMemo(
     () => ({
-      all: searchFilteredPool.length,
-      purchased: searchFilteredPool.filter((item) => item.isPurchased).length,
-      watched: searchFilteredPool.filter((item) => item.progress.isWatched)
-        .length,
-      completed: searchFilteredPool.filter((item) => item.progress.isCompleted)
+      all: filteredPool.length,
+      purchased: filteredPool.filter((item) => item.isPurchased).length,
+      watched: filteredPool.filter((item) => item.progress.isWatched).length,
+      completed: filteredPool.filter((item) => item.progress.isCompleted)
         .length,
     }),
-    [searchFilteredPool]
+    [filteredPool]
   );
 
   const visibleEntries = useMemo(() => {
-    return searchFilteredPool.filter((item) => {
+    return filteredPool.filter((item) => {
       if (filterTab === "purchased") return item.isPurchased;
       if (filterTab === "watched") return item.progress.isWatched;
       if (filterTab === "completed") return item.progress.isCompleted;
       return true;
     });
-  }, [searchFilteredPool, filterTab]);
+  }, [filteredPool, filterTab]);
 
   return (
     <UserLayout searchQuery={searchQuery} onSearchChange={setSearchQuery}>
@@ -100,21 +101,27 @@ export const UserMyLearning = () => {
               </Link>
             </div>
 
-            {/* Row 2: Search (left) & Learning Status Tabs (right) */}
-            <div className="flex w-full flex-col justify-between gap-2.5 md:flex-row md:items-center">
-              <div className="relative min-w-0 flex-1 md:max-w-sm">
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  type="text"
-                  placeholder="Search your enrolled or watched courses..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Search My Learning courses"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-[#f0440a] focus:bg-white"
-                />
+            {/* Row 2: Search (left) & Dropdown Filters (Subject, Board, Rating, Price) */}
+            <CourseFilterBar
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              searchPlaceholder="Search your enrolled or watched courses..."
+              searchAriaLabel="Search My Learning courses"
+              filters={filters}
+              onFiltersChange={setFilters}
+            />
+          </div>
+
+          {/* Scrollable Cards Area ONLY */}
+          <div className="flex-1 overflow-y-auto px-4 pt-2.5 pb-4 sm:px-5 sm:pt-3 sm:pb-5">
+            <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#f0440a]">
+                  / Enrolled Learning /
+                </p>
+                <h2 className="headfont mt-0.5 text-lg font-bold text-slate-900 sm:text-xl">
+                  My Courses ({visibleEntries.length})
+                </h2>
               </div>
 
               <div className="flex max-w-full items-center overflow-x-auto rounded-lg bg-slate-100 p-1">
@@ -146,10 +153,7 @@ export const UserMyLearning = () => {
                 })}
               </div>
             </div>
-          </div>
 
-          {/* Scrollable Cards Area ONLY */}
-          <div className="flex-1 overflow-y-auto px-4 pt-2.5 pb-4 sm:px-5 sm:pt-3 sm:pb-5">
             {visibleEntries.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] px-6 py-16 text-center">
                 <BookOpen className="h-10 w-10 text-slate-300" />
@@ -157,7 +161,7 @@ export const UserMyLearning = () => {
                   No courses in this view yet
                 </h2>
                 <p className="mt-1 max-w-sm text-xs text-slate-500">
-                  Explore courses to enroll or start watching lessons to track your progress here.
+                  Try adjusting your dropdown filters or explore courses to enroll and watch lessons.
                 </p>
                 <Link
                   to="/student/courses"
@@ -168,16 +172,33 @@ export const UserMyLearning = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:gap-5">
-                {visibleEntries.map(({ course, isPurchased, progress }) => (
-                  <CourseCard
-                    key={course.id}
-                    course={course}
-                    isSaved={savedIds.includes(course.id)}
-                    onToggleSave={handleToggleSave}
-                    onExplore={handleOpenCourse}
-                    learningInfo={{ isPurchased, progress }}
-                  />
-                ))}
+                {visibleEntries.map(
+                  ({
+                    course,
+                    isPurchased,
+                    isFullCourse,
+                    unlockedChapterIds,
+                    accessLabel,
+                    amountPaid,
+                    progress,
+                  }) => (
+                    <CourseCard
+                      key={course.id}
+                      course={course}
+                      isSaved={savedIds.includes(course.id)}
+                      onToggleSave={handleToggleSave}
+                      onExplore={handleOpenCourse}
+                      learningInfo={{
+                        isPurchased,
+                        isFullCourse,
+                        unlockedChapterIds,
+                        accessLabel,
+                        amountPaid,
+                        progress,
+                      }}
+                    />
+                  )
+                )}
               </div>
             )}
           </div>

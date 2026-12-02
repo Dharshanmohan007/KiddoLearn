@@ -15,6 +15,7 @@ const RAW_COURSES = [
     minGrade: 0,
     maxGrade: 3,
     category: "English",
+    board: "CBSE",
     level: "Early Learners",
     duration: "10h 20m",
     image:
@@ -75,6 +76,7 @@ const RAW_COURSES = [
     minGrade: 0,
     maxGrade: 5,
     category: "Mathematics",
+    board: "CBSE",
     level: "Beginner Friendly",
     duration: "12h 30m",
     image:
@@ -137,6 +139,7 @@ const RAW_COURSES = [
     minGrade: 1,
     maxGrade: 5,
     category: "Science",
+    board: "State Board",
     level: "Primary Discovery",
     duration: "11h 15m",
     image:
@@ -197,6 +200,7 @@ const RAW_COURSES = [
     minGrade: 3,
     maxGrade: 8,
     category: "Coding & Logic",
+    board: "CBSE",
     level: "Intermediate",
     duration: "15h 00m",
     image:
@@ -257,6 +261,7 @@ const RAW_COURSES = [
     minGrade: 4,
     maxGrade: 10,
     category: "English",
+    board: "State Board",
     level: "All Levels",
     duration: "14h 10m",
     image:
@@ -317,6 +322,7 @@ const RAW_COURSES = [
     minGrade: 6,
     maxGrade: 8,
     category: "Science",
+    board: "CBSE",
     level: "Middle School Core",
     duration: "16h 15m",
     image: scienceImg,
@@ -377,6 +383,7 @@ const RAW_COURSES = [
     minGrade: 6,
     maxGrade: 12,
     category: "Coding & Logic",
+    board: "CBSE",
     level: "Beginner to Intermediate",
     duration: "19h 50m",
     image:
@@ -437,6 +444,7 @@ const RAW_COURSES = [
     minGrade: 9,
     maxGrade: 10,
     category: "Mathematics",
+    board: "State Board",
     level: "Board Prep Intensive",
     duration: "22h 40m",
     image: algebraImg,
@@ -497,6 +505,7 @@ const RAW_COURSES = [
     minGrade: 9,
     maxGrade: 10,
     category: "Science",
+    board: "State Board",
     level: "Board Prep",
     duration: "21h 15m",
     image:
@@ -557,6 +566,7 @@ const RAW_COURSES = [
     minGrade: 11,
     maxGrade: 12,
     category: "Science",
+    board: "CBSE",
     level: "Advanced Senior",
     duration: "28h 20m",
     image: seniorImg,
@@ -617,6 +627,7 @@ const RAW_COURSES = [
     minGrade: 11,
     maxGrade: 12,
     category: "Science",
+    board: "CBSE",
     level: "Senior Secondary",
     duration: "20h 15m",
     image:
@@ -677,6 +688,7 @@ const RAW_COURSES = [
     minGrade: 11,
     maxGrade: 12,
     category: "Mathematics",
+    board: "State Board",
     level: "Senior Honours",
     duration: "24h 30m",
     image:

@@ -5,19 +5,16 @@ import {
   getCourseById,
   getCourseLessons,
 } from "../data/coursesData";
+import { normalizeCourseChapters } from "../utils/courseDetailsHelpers";
+import { resolveSubjectKey } from "../utils/demoLessonEngine";
 
 const ONBOARDING_CACHE_KEY = "kiddo_student_onboarding";
 const WATCHED_STORAGE_KEY = "kiddo_watched_lessons";
 const VIDEO_PROGRESS_STORAGE_KEY = "kiddo_video_progress_v1";
-const SEED_FLAG_KEY = "kiddo_learning_seeded_v1";
-const VIDEO_PROGRESS_SEED_KEY = "kiddo_video_progress_seeded_v1";
-
-const SAMPLE_VIDEO_POOL = [
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-];
+const CHAPTER_PURCHASE_STORAGE_KEY = "kiddo_purchased_chapters_v1";
+const SEED_FLAG_KEY = "kiddo_learning_seeded_v2";
+const PREV_SEED_FLAG_KEY = "kiddo_learning_seeded_v1";
+const VIDEO_PROGRESS_SEED_KEY = "kiddo_video_progress_seeded_v2";
 
 const readJson = (key, fallback) => {
   try {
@@ -211,25 +208,31 @@ export const ensureLearningSeeded = () => {
 
   const existingEnrolled = readJson(ENROLLED_STORAGE_KEY, []);
   const existingWatched = readJson(WATCHED_STORAGE_KEY, {});
+  const existingChapters = readJson(CHAPTER_PURCHASE_STORAGE_KEY, {});
+  const hadV1Seed = Boolean(localStorage.getItem(PREV_SEED_FLAG_KEY));
 
-  if (existingEnrolled.length === 0 && Object.keys(existingWatched).length === 0) {
+  const isUntouchedV1Seed =
+    hadV1Seed &&
+    Array.isArray(existingEnrolled) &&
+    existingEnrolled.length === 3 &&
+    existingEnrolled.includes("science-explorers") &&
+    Object.keys(existingChapters).length === 0;
+
+  if (
+    isUntouchedV1Seed ||
+    (existingEnrolled.length === 0 && Object.keys(existingWatched).length === 0)
+  ) {
     writeJson(ENROLLED_STORAGE_KEY, [
       "foundational-maths",
-      "science-explorers",
       "board-exam-mastery",
     ]);
+    writeJson(CHAPTER_PURCHASE_STORAGE_KEY, {
+      "science-explorers": ["ch-1", "ch-2"],
+    });
     writeJson(WATCHED_STORAGE_KEY, {
-      "foundational-maths": ["fm-1", "fm-2", "fm-3", "fm-4"],
-      "science-explorers": [
-        "se-1",
-        "se-2",
-        "se-3",
-        "se-4",
-        "se-5",
-        "se-6",
-        "se-7",
-      ],
-      "board-exam-mastery": ["bem-1"],
+      "foundational-maths": ["fm-1", "fm-2", "fm-3", "fm-4", "fm-5", "fm-6"],
+      "science-explorers": ["se-1", "se-2", "se-3", "se-4"],
+      "board-exam-mastery": ["bem-1", "bem-2", "bem-3"],
     });
   }
 
@@ -263,6 +266,31 @@ export const enrollInCourse = (courseId) => {
   const next = [...current, courseId];
   writeJson(ENROLLED_STORAGE_KEY, next);
   return next;
+};
+
+export const getPurchasedChaptersMap = () => {
+  const map = readJson(CHAPTER_PURCHASE_STORAGE_KEY, {});
+  return map && typeof map === "object" ? map : {};
+};
+
+export const getPurchasedChapterIds = (courseId) => {
+  if (!courseId) return [];
+  const map = getPurchasedChaptersMap();
+  const list = map[courseId];
+  return Array.isArray(list) ? list : [];
+};
+
+export const purchaseCourseChapter = (courseId, chapterId) => {
+  if (!courseId || !chapterId) return [];
+  const map = getPurchasedChaptersMap();
+  const currentList = Array.isArray(map[courseId]) ? map[courseId] : [];
+  if (currentList.includes(chapterId)) return currentList;
+  const nextList = [...currentList, chapterId];
+  writeJson(CHAPTER_PURCHASE_STORAGE_KEY, {
+    ...map,
+    [courseId]: nextList,
+  });
+  return nextList;
 };
 
 export const getWatchedMap = () => {
@@ -327,23 +355,75 @@ export const toggleLessonWatched = (courseId, lessonId, forceValue = null) => {
   return nextMap;
 };
 
+const formatUnlockedChapterLabel = (chapters = [], unlockedIds = []) => {
+  const unlockedSet = new Set(unlockedIds);
+  const unlocked = chapters.filter((ch) => unlockedSet.has(ch.id));
+  if (unlocked.length === 0) return "Free Preview";
+  if (unlocked.length === chapters.length && chapters.length > 0) {
+    return "Full Course";
+  }
+  if (unlocked.length === 1) {
+    return `Chapter ${unlocked[0].number}`;
+  }
+  const firstNum = unlocked[0].number;
+  const lastNum = unlocked[unlocked.length - 1].number;
+  const isContiguous = unlocked.every(
+    (ch, idx) => Number(ch.number) === Number(firstNum) + idx
+  );
+  return isContiguous
+    ? `Chapter ${firstNum}–${lastNum}`
+    : `${unlocked.length} Chapters`;
+};
+
 /**
- * Returns all courses the student has purchased (enrolled) OR watched at least 1 lesson in.
+ * Returns all courses the student has purchased (enrolled or chapter-wise) OR watched at least 1 lesson in.
  */
 export const getMyLearningCourses = () => {
   const enrolledIds = new Set(getEnrolledCourseIds());
+  const purchasedChaptersMap = getPurchasedChaptersMap();
   const watchedMap = getWatchedMap();
 
   return COURSES.filter((course) => {
     const watchedList = Array.isArray(watchedMap[course.id])
       ? watchedMap[course.id]
       : [];
-    return enrolledIds.has(course.id) || watchedList.length > 0;
-  }).map((course) => ({
-    course,
-    isPurchased: enrolledIds.has(course.id),
-    progress: getCourseWatchProgress(course, watchedMap),
-  }));
+    const unlockedChapters = Array.isArray(purchasedChaptersMap[course.id])
+      ? purchasedChaptersMap[course.id]
+      : [];
+    return (
+      enrolledIds.has(course.id) ||
+      unlockedChapters.length > 0 ||
+      watchedList.length > 0
+    );
+  }).map((course) => {
+    const isFullCourse = enrolledIds.has(course.id);
+    const unlockedChapterIds = Array.isArray(purchasedChaptersMap[course.id])
+      ? purchasedChaptersMap[course.id]
+      : [];
+    const chapters = normalizeCourseChapters(course);
+    const unlockedSet = new Set(unlockedChapterIds);
+    const chapterPaidTotal = chapters
+      .filter((ch) => unlockedSet.has(ch.id))
+      .reduce((sum, ch) => sum + (Number(ch.price) || 199), 0);
+
+    const amountPaid = isFullCourse
+      ? Number(course.fee) || 499
+      : chapterPaidTotal;
+
+    const accessLabel = isFullCourse
+      ? "Full Course"
+      : formatUnlockedChapterLabel(chapters, unlockedChapterIds);
+
+    return {
+      course,
+      isFullCourse,
+      isPurchased: isFullCourse || unlockedChapterIds.length > 0,
+      unlockedChapterIds,
+      accessLabel,
+      amountPaid,
+      progress: getCourseWatchProgress(course, watchedMap),
+    };
+  });
 };
 
 export const formatStoppedTimestamp = (seconds = 0) => {
@@ -387,38 +467,37 @@ export const formatLastWatchedTime = (isoString) => {
   return `${dateStr} at ${timeStr}`;
 };
 
-export const getSampleLessonVideoUrl = (lesson, index = 0) => {
+export const getSampleLessonVideoUrl = (lesson, index = 0, course = null) => {
   if (lesson?.videoUrl) return lesson.videoUrl;
-  const seed = String(lesson?.id || index)
-    .split("")
-    .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  return SAMPLE_VIDEO_POOL[seed % SAMPLE_VIDEO_POOL.length];
+  const subjectKey = resolveSubjectKey(lesson, course);
+  return `demo://${subjectKey}/${lesson?.id || `lesson-${index}`}`;
 };
 
 const ensureVideoProgressSeeded = () => {
   if (localStorage.getItem(VIDEO_PROGRESS_SEED_KEY)) return;
   const existing = readJson(VIDEO_PROGRESS_STORAGE_KEY, null);
-  if (!existing || Object.keys(existing).length === 0) {
+  const hasStaleSe8 = Boolean(existing?.["science-explorers"]?.lessons?.["se-8"]);
+  if (!existing || Object.keys(existing).length === 0 || hasStaleSe8) {
     const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
     writeJson(VIDEO_PROGRESS_STORAGE_KEY, {
       "foundational-maths": {
         lastLessonId: "fm-5",
         lessons: {
-          "fm-5": { stoppedAt: 142, duration: 596, updatedAt: yesterday },
-          "fm-6": { stoppedAt: 68, duration: 653, updatedAt: twoDaysAgo },
+          "fm-5": { stoppedAt: 142, duration: 260, updatedAt: yesterday },
+          "fm-6": { stoppedAt: 68, duration: 320, updatedAt: twoDaysAgo },
         },
       },
       "science-explorers": {
-        lastLessonId: "se-8",
+        lastLessonId: "se-4",
         lessons: {
-          "se-8": { stoppedAt: 94, duration: 596, updatedAt: yesterday },
+          "se-4": { stoppedAt: 94, duration: 270, updatedAt: yesterday },
         },
       },
       "board-exam-mastery": {
         lastLessonId: "bem-2",
         lessons: {
-          "bem-2": { stoppedAt: 198, duration: 653, updatedAt: twoDaysAgo },
+          "bem-2": { stoppedAt: 138, duration: 250, updatedAt: twoDaysAgo },
         },
       },
     });

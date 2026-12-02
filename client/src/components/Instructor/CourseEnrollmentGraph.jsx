@@ -6,7 +6,12 @@ const WEEKS = ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8"];
 const MONTHLY_WEIGHTS = [0.22, 0.56, 0.72, 0.28, 0.5, 0.82, 0.68, 0.4];
 const WEEKLY_WEIGHTS = [0.35, 0.62, 0.48, 0.76, 0.58, 0.88, 0.71, 0.52];
 
-function buildSeriesForCourses(courses, selectedCourseId, period) {
+function buildSeriesForCourses(
+  courses,
+  selectedCourseId,
+  period,
+  metricDivisor = 1
+) {
   const targetCourses =
     selectedCourseId === "all"
       ? courses
@@ -14,7 +19,10 @@ function buildSeriesForCourses(courses, selectedCourseId, period) {
 
   const baseEnrolled = Math.max(
     120,
-    targetCourses.reduce((sum, c) => sum + (Number(c.enrolledCount) || 240), 0)
+    targetCourses.reduce(
+      (sum, c) => sum + (Number(c.enrolledCount) || 240),
+      0
+    ) / metricDivisor
   );
 
   const labels = period === "weekly" ? WEEKS : MONTHS;
@@ -37,7 +45,8 @@ function buildSeriesForCourses(courses, selectedCourseId, period) {
   });
 
   const peak = Math.max(1, ...rawPoints.map((p) => p.value));
-  const capacity = Math.ceil((peak * 1.35) / 50) * 50;
+  const stepUnit = peak > 1000 ? 50 : 20;
+  const capacity = Math.ceil((peak * 1.35) / stepUnit) * stepUnit;
 
   return {
     capacity,
@@ -48,14 +57,20 @@ function buildSeriesForCourses(courses, selectedCourseId, period) {
   };
 }
 
-export default function CourseEnrollmentGraph({ courses = [] }) {
+export default function CourseEnrollmentGraph({
+  courses = [],
+  title = "Student Enrollments",
+  subtitlePrefix = "Enrolled students per course by",
+  metricUnit = "students",
+  metricDivisor = 1,
+}) {
   const [period, setPeriod] = useState("monthly");
   const [selectedCourseId, setSelectedCourseId] = useState("all");
   const [hoveredIdx, setHoveredIdx] = useState(null);
 
   const { capacity, points } = useMemo(
-    () => buildSeriesForCourses(courses, selectedCourseId, period),
-    [courses, selectedCourseId, period]
+    () => buildSeriesForCourses(courses, selectedCourseId, period, metricDivisor),
+    [courses, selectedCourseId, period, metricDivisor]
   );
 
   // Highlight peak bar by default so the floating pill badge is immediately visible like the reference
@@ -91,10 +106,10 @@ export default function CourseEnrollmentGraph({ courses = [] }) {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
           <h2 className="headfont text-base font-bold text-slate-900 sm:text-lg">
-            Student Enrollments
+            {title}
           </h2>
           <p className="text-xs text-slate-500">
-            Enrolled students per course by {period === "weekly" ? "week" : "month"}
+            {subtitlePrefix} {period === "weekly" ? "week" : "month"}
           </p>
         </div>
 
@@ -190,7 +205,7 @@ export default function CourseEnrollmentGraph({ courses = [] }) {
                         {pt.pct}%
                       </span>
                       <span className="block text-[9px] font-medium leading-tight text-slate-500">
-                        {pt.value.toLocaleString("en-IN")} students
+                        {pt.value.toLocaleString("en-IN")} {metricUnit}
                       </span>
                     </div>
                   )}

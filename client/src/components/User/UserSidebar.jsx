@@ -5,9 +5,6 @@ import {
   Heart,
   Home,
   LayoutGrid,
-  MessageSquare,
-  Scan,
-  Users,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import PortalSidebar from "../common/PortalSidebar";
@@ -33,27 +30,6 @@ const NAV_ITEMS = [
     to: "/student/my-learning",
     matchPaths: ["/student/my-learning"],
     icon: BookOpen,
-  },
-  {
-    id: "explore",
-    label: "Explore",
-    to: "/student/courses",
-    matchPaths: [],
-    icon: Scan,
-  },
-  {
-    id: "messages",
-    label: "Messages",
-    to: null,
-    matchPaths: [],
-    icon: MessageSquare,
-  },
-  {
-    id: "community",
-    label: "Community",
-    to: null,
-    matchPaths: [],
-    icon: Users,
   },
   {
     id: "saved",
@@ -93,12 +69,7 @@ export const UserSidebar = () => {
     return item.matchPaths.includes(location.pathname);
   };
 
-  const mobileNavItems = [
-    NAV_ITEMS[0],
-    NAV_ITEMS[1],
-    NAV_ITEMS[2],
-    NAV_ITEMS[6],
-  ];
+  const mobileNavItems = NAV_ITEMS;
 
   return (
     <PortalSidebar

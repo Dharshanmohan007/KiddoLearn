@@ -24,7 +24,22 @@ function formatInr(val) {
   return `₹${Number(val || 0).toLocaleString("en-IN")}`;
 }
 
-export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
+function formatDefaultTick(tick) {
+  return tick === 0
+    ? "₹0"
+    : `₹${(tick / 100000).toFixed(tick % 100000 === 0 ? 0 : 1)}L`;
+}
+
+export default function FinanceGraph({
+  data = DEFAULT_REVENUE,
+  title = "Monthly Revenue",
+  metricFormatter = formatInr,
+  yTickFormatter = formatDefaultTick,
+  yMaxStep = 50000,
+  tooltipSuffix = "Revenue",
+  tooltipCountUnit = "enrollments",
+  ariaLabel = "Monthly trend line chart",
+}) {
   const uid = useId().replace(/:/g, "");
   const containerRef = useRef(null);
   const [size, setSize] = useState({ width: 400, height: 210 });
@@ -56,9 +71,9 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
   const chartH = Math.max(80, size.height - pad.top - pad.bottom);
 
   const maxVal = useMemo(() => {
-    const raw = Math.max(50000, ...data.map((d) => d.revenue || 0));
-    return Math.ceil(raw / 50000) * 50000;
-  }, [data]);
+    const raw = Math.max(yMaxStep, ...data.map((d) => d.revenue || 0));
+    return Math.ceil(raw / yMaxStep) * yMaxStep;
+  }, [data, yMaxStep]);
 
   const yTicks = useMemo(() => {
     const step = maxVal / 4;
@@ -95,12 +110,10 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
       {/* Header matching CourseEnrollmentGraph & Admin cards */}
       <div className="flex shrink-0 items-start justify-between gap-3">
         <div className="flex flex-col gap-0.5">
-          <span className="text-xs font-medium text-slate-500">
-            Monthly Revenue
-          </span>
+          <span className="text-xs font-medium text-slate-500">{title}</span>
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              {formatInr(latest.revenue)}
+              {metricFormatter(latest.revenue)}
             </span>
             <span className="text-xs font-semibold text-[#f0440a] sm:text-sm">
               {deltaPct >= 0 ? "+" : ""}
@@ -125,7 +138,7 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
           height={size.height}
           className="block h-full w-full overflow-visible"
           role="img"
-          aria-label="Monthly revenue trend line chart"
+          aria-label={ariaLabel}
         >
           <defs>
             <linearGradient
@@ -150,10 +163,7 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
           {/* Dashed Horizontal Grid Lines & Y-axis Labels */}
           {yTicks.map((tick) => {
             const y = pad.top + chartH - (tick / maxVal) * chartH;
-            const shortLabel =
-              tick === 0
-                ? "₹0"
-                : `₹${(tick / 100000).toFixed(tick % 100000 === 0 ? 0 : 1)}L`;
+            const shortLabel = yTickFormatter(tick);
             return (
               <g key={tick}>
                 <line
@@ -274,16 +284,16 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
             className="pointer-events-none absolute z-20 -translate-x-1/2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg"
           >
             <p className="font-semibold text-slate-900">
-              {activePoint.month} Revenue
+              {activePoint.month} {tooltipSuffix}
             </p>
             <div className="mt-0.5 flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-[#f0440a]" />
               <span className="font-bold text-slate-900">
-                {formatInr(activePoint.revenue)}
+                {metricFormatter(activePoint.revenue)}
               </span>
               {activePoint.enrollments !== undefined && (
                 <span className="text-[11px] text-slate-400">
-                  ({activePoint.enrollments} enrollments)
+                  ({activePoint.enrollments} {tooltipCountUnit})
                 </span>
               )}
             </div>

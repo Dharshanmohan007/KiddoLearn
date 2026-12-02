@@ -6,6 +6,7 @@ import UserNavbar from "./UserNavbar";
 export const UserLayout = ({
   searchQuery: controlledSearch,
   onSearchChange: controlledOnSearchChange,
+  unboxedMain = false,
   children,
 }) => {
   const [internalSearch, setInternalSearch] = useState("");
@@ -16,6 +17,7 @@ export const UserLayout = ({
   return (
     <PortalLayout
       sidebar={<UserSidebar />}
+      unboxedMain={unboxedMain}
       navbar={
         <UserNavbar
           searchQuery={searchQuery}

@@ -30,6 +30,12 @@ export default function StackCards({
   className = "",
   onTotalProfitClick,
   onConversionRateClick,
+  labels = {},
+  values = {},
+  segments = ACTIVE_USER_SEGMENTS,
+  conversionFilledCount,
+  barFillCount = 8,
+  activeDotCount,
 }) {
   const uid = useId().replace(/:/g, "");
   const gridRef = useRef(null);
@@ -50,21 +56,36 @@ export default function StackCards({
     return () => ro.disconnect();
   }, []);
 
+  const filledTicks =
+    typeof conversionFilledCount === "number"
+      ? Math.max(0, Math.min(CONVERSION_TICKS, conversionFilledCount))
+      : CONVERSION_FILLED;
+
+  const highlightedDots =
+    typeof activeDotCount === "number"
+      ? new Set(
+          Array.from(HIGHLIGHT_DOT_COORDS).slice(
+            0,
+            Math.max(1, Math.min(HIGHLIGHT_DOT_COORDS.size, activeDotCount))
+          )
+        )
+      : HIGHLIGHT_DOT_COORDS;
+
   return (
     <div
       ref={gridRef}
       className={`grid h-full w-full grid-cols-1 gap-2 sm:grid-cols-2 sm:grid-rows-2 ${className}`}
     >
-        {/* Card 1 (Top-Left): Total Profit */}
+        {/* Card 1 (Top-Left) */}
         <FolderCard shape="top-left" enableContour={isTwoCol}>
           <div className="flex items-center justify-between gap-2">
             <h3 className="truncate text-xs font-medium text-[#17191b] sm:text-[13px]">
-              Total Course
+              {labels.topLeft || "Total Course"}
             </h3>
             <button
               type="button"
               onClick={onTotalProfitClick}
-              aria-label="View Total Profit"
+              aria-label={`View ${labels.topLeft || "Total Course"}`}
               className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#f5f5f3] text-[#17191b] transition-colors hover:bg-[#f0440a] hover:text-white"
             >
               <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2} />
@@ -77,7 +98,7 @@ export default function StackCards({
             }`}
           >
             <span className="text-xl font-bold leading-none tracking-tight text-[#17191b] xl:text-2xl">
-              $63k
+              {values.topLeft ?? "$63k"}
             </span>
 
             {/* Miniature Vertical Bar Chart */}
@@ -86,7 +107,7 @@ export default function StackCards({
               className="flex h-8 items-end gap-[2.5px] xl:gap-[3px]"
             >
               {PROFIT_BARS.map((heightPct, idx) => {
-                const isOrange = idx < 8;
+                const isOrange = idx < barFillCount;
                 return (
                   <span
                     key={idx}
@@ -103,16 +124,16 @@ export default function StackCards({
           </div>
         </FolderCard>
 
-        {/* Card 2 (Top-Right): Conversion Rate */}
+        {/* Card 2 (Top-Right) */}
         <FolderCard shape="top-right" enableContour={isTwoCol}>
           <div className="flex items-center justify-between gap-2">
             <h3 className="truncate text-xs font-medium text-[#17191b] sm:text-[13px]">
-              Average Rating
+              {labels.topRight || "Average Rating"}
             </h3>
             <button
               type="button"
               onClick={onConversionRateClick}
-              aria-label="View Conversion Rate"
+              aria-label={`View ${labels.topRight || "Average Rating"}`}
               className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#f5f5f3] text-[#17191b] transition-colors hover:bg-[#f0440a] hover:text-white"
             >
               <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2} />
@@ -121,7 +142,7 @@ export default function StackCards({
 
           <div className="mt-2 flex items-end justify-between gap-2">
             <span className="text-xl font-bold leading-none tracking-tight text-[#17191b] xl:text-2xl">
-              75%
+              {values.topRight ?? "75%"}
             </span>
 
             {/* Horizontal Segmented Tick Indicator (lifted above stepped right edge) */}
@@ -132,7 +153,7 @@ export default function StackCards({
               }`}
             >
               {Array.from({ length: CONVERSION_TICKS }).map((_, idx) => {
-                const isOrange = idx < CONVERSION_FILLED;
+                const isOrange = idx < filledTicks;
                 return (
                   <span
                     key={idx}
@@ -148,7 +169,7 @@ export default function StackCards({
           </div>
         </FolderCard>
 
-        {/* Card 3 (Bottom-Left): Active Users */}
+        {/* Card 3 (Bottom-Left) */}
         <FolderCard
           shape="bottom-left"
           enableContour={isTwoCol}
@@ -156,16 +177,16 @@ export default function StackCards({
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="truncate text-xs font-medium text-[#17191b] sm:text-[13px]">
-              Active Users
+              {labels.bottomLeft || "Active Users"}
             </h3>
           </div>
 
           <div className="mt-1.5 flex items-end justify-between gap-2.5">
             <span className="text-xl font-bold leading-none tracking-tight text-[#17191b] xl:text-2xl">
-              150
+              {values.bottomLeft ?? "150"}
             </span>
 
-            {/* 75%, 25%, 10% Segmented Striped Progress Blocks */}
+            {/* Segmented Striped Progress Blocks */}
             <div className="flex min-w-0 flex-1 max-w-[175px] items-end gap-[3px]">
               <svg width="0" height="0" className="absolute" aria-hidden="true">
                 <defs>
@@ -198,7 +219,7 @@ export default function StackCards({
                 </defs>
               </svg>
 
-              {ACTIVE_USER_SEGMENTS.map((seg) => (
+              {segments.map((seg) => (
                 <div
                   key={seg.id}
                   style={{ width: `${seg.widthPct}%` }}
@@ -226,7 +247,7 @@ export default function StackCards({
           </div>
         </FolderCard>
 
-        {/* Card 4 (Bottom-Right): Ended Task */}
+        {/* Card 4 (Bottom-Right) */}
         <FolderCard
           shape="bottom-right"
           enableContour={isTwoCol}
@@ -234,13 +255,13 @@ export default function StackCards({
         >
           <div className="flex items-center justify-between gap-2">
             <h3 className="truncate text-xs font-medium text-[#17191b] sm:text-[13px]">
-              Revenue
+              {labels.bottomRight || "Revenue"}
             </h3>
           </div>
 
           <div className="mt-1.5 flex items-end justify-between gap-2">
             <span className="text-xl font-bold leading-none tracking-tight text-[#17191b] xl:text-2xl">
-              80
+              {values.bottomRight ?? "80"}
             </span>
 
             {/* Decorative Orange & Light-Gray Dot Matrix Chart */}
@@ -251,7 +272,7 @@ export default function StackCards({
               {Array.from({ length: DOT_ROWS }).map((_, rIdx) =>
                 Array.from({ length: DOT_COLS }).map((__, cIdx) => {
                   const key = `${rIdx}-${cIdx}`;
-                  const isHighlighted = HIGHLIGHT_DOT_COORDS.has(key);
+                  const isHighlighted = highlightedDots.has(key);
                   const isEmptyCorner =
                     (rIdx === 0 && cIdx < 4) ||
                     (rIdx === 1 && cIdx < 2) ||

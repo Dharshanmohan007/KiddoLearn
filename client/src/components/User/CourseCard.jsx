@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ArrowUpRight, Bookmark, CheckCircle2, Clock, Star, Users } from "lucide-react";
+import { ArrowUpRight, Bookmark, Clock, Star, Users } from "lucide-react";
 
 const CUTOUT_FILLET = {
   background:
@@ -25,6 +25,7 @@ export const CourseCard = ({
   const [imgError, setImgError] = useState(false);
   const {
     gradeLabel,
+    board,
     duration,
     image,
     rating,
@@ -36,13 +37,6 @@ export const CourseCard = ({
     originalFee,
     instructor,
   } = course;
-
-  const instructorInitials = (instructor?.name || "IN")
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
 
   const enrolledValue =
     typeof enrolledCount === "number" ? enrolledCount : reviewCount;
@@ -85,32 +79,53 @@ export const CourseCard = ({
             </div>
           )}
 
-          {/* Top-left Grade Badge */}
-          {gradeLabel && (
-            <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0a0605] shadow-xs">
-              {gradeLabel}
-            </span>
+          {/* Top-left Grade & Board Badges */}
+          {(gradeLabel || board) && (
+            <div className="absolute left-2.5 top-2.5 flex max-w-[58%] flex-wrap items-center gap-1">
+              {gradeLabel && (
+                <span className="rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-semibold text-[#0a0605] shadow-xs">
+                  {gradeLabel}
+                </span>
+              )}
+              {board && (
+                <span className="rounded-full bg-[#0a0605]/80 px-2 py-0.5 text-[10px] font-semibold text-white shadow-xs backdrop-blur-xs">
+                  {board}
+                </span>
+              )}
+            </div>
           )}
 
-          {/* Top-right Save Icon Button */}
-          {onToggleSave && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleSave(course);
-              }}
-              aria-label={isSaved ? `Unsave ${title}` : `Save ${title}`}
-              aria-pressed={isSaved}
-              className="absolute right-2.5 top-2.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-xs transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#ff5a2a]/40"
+          {/* Top-right Access Status Pill (My Learning) OR Save Button (Catalog) */}
+          {learningInfo ? (
+            <span
+              className={`absolute right-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow-xs backdrop-blur-xs ${
+                isPurchased
+                  ? "bg-emerald-100/95 text-emerald-800"
+                  : "bg-indigo-50/95 text-[#f0440a]"
+              }`}
             >
-              <Bookmark
-                className={`h-3.5 w-3.5 transition-colors ${
-                  isSaved ? "fill-[#ff5a2a] text-[#ff5a2a]" : "text-slate-700"
-                }`}
-                strokeWidth={2}
-              />
-            </button>
+              {learningInfo.accessLabel || (isPurchased ? "Full Course" : "Watched")}
+            </span>
+          ) : (
+            onToggleSave && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleSave(course);
+                }}
+                aria-label={isSaved ? `Unsave ${title}` : `Save ${title}`}
+                aria-pressed={isSaved}
+                className="absolute right-2.5 top-2.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white/95 text-slate-700 shadow-xs transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#ff5a2a]/40"
+              >
+                <Bookmark
+                  className={`h-3.5 w-3.5 transition-colors ${
+                    isSaved ? "fill-[#ff5a2a] text-[#ff5a2a]" : "text-slate-700"
+                  }`}
+                  strokeWidth={2}
+                />
+              </button>
+            )
           )}
 
           {/* Bottom-right Course Duration Pill inside Image */}
@@ -122,7 +137,7 @@ export const CourseCard = ({
           )}
         </div>
 
-        {/* Rating Row + Enrolled Users Count Opposite */}
+        {/* Rating Row + Completion % (My Learning) OR Enrolled Count (Catalog) */}
         <div className="mt-3.5 flex items-center justify-between gap-2 text-xs">
           <div className="flex min-w-0 items-center gap-1">
             <span className="font-semibold text-slate-900">
@@ -148,17 +163,37 @@ export const CourseCard = ({
             </span>
           </div>
 
-          <span
-            title={`${enrolledValue.toLocaleString("en-IN")} students enrolled`}
-            className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-600"
-          >
-            <Users className="h-3 w-3 text-[#f0440a]" />
-            <span>{formatEnrolledCount(enrolledValue)}</span>
-            <span className="hidden 2xl:inline font-medium text-slate-500">
-              enrolled
+          {learningInfo ? (
+            <span className="shrink-0 text-[11px] font-bold text-[#f0440a]">
+              {progress?.percentage ?? 0}% completed
             </span>
-          </span>
+          ) : (
+            <span
+              title={`${enrolledValue.toLocaleString("en-IN")} students enrolled`}
+              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-600"
+            >
+              <Users className="h-3 w-3 text-[#f0440a]" />
+              <span>{formatEnrolledCount(enrolledValue)}</span>
+              <span className="hidden 2xl:inline font-medium text-slate-500">
+                enrolled
+              </span>
+            </span>
+          )}
         </div>
+
+        {/* Orange Progress Bar (My Learning Card matching Image 1) */}
+        {learningInfo && (
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+            <div
+              style={{ width: `${progress?.percentage ?? 0}%` }}
+              className={`h-full rounded-full transition-all duration-300 ${
+                progress?.isCompleted
+                  ? "bg-emerald-500"
+                  : "bg-gradient-to-r from-[#f0440a] to-[#ff7650]"
+              }`}
+            />
+          </div>
+        )}
 
         {/* Single-line Truncated Heading & Subheading */}
         <h3 className="mt-2 truncate text-[15px] font-semibold leading-snug text-slate-900 xl:text-base">
@@ -167,6 +202,13 @@ export const CourseCard = ({
         <p className="mt-1 truncate text-xs leading-relaxed text-slate-600">
           {description}
         </p>
+
+        {/* Instructor By-line matching My Learning Card Image 1 */}
+        {learningInfo && instructor?.name && (
+          <p className="mt-2 truncate text-xs font-medium text-slate-600">
+            By {instructor.name}
+          </p>
+        )}
 
         {/* Author Details: Profile Image, Name & Designation */}
         {/* {instructor && (
@@ -198,22 +240,23 @@ export const CourseCard = ({
       <div className="mt-3.5 flex items-end justify-between pb-1 pr-20">
         {learningInfo ? (
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              {isPurchased ? "Purchased" : "Learning"}
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              {isPurchased ? "Amount Paid" : "Watched Progress"}
             </p>
-            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-              {progress?.isCompleted ? (
-                <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-700">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  {progress.watchedCount}/{progress.totalCount} Watched
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-1.5">
+              {isPurchased ? (
+                <span className="text-lg font-extrabold tracking-tight text-slate-900 xl:text-xl">
+                  ₹
+                  {Number(
+                    learningInfo.amountPaid !== undefined
+                      ? learningInfo.amountPaid
+                      : fee
+                  ).toLocaleString("en-IN")}
                 </span>
               ) : (
                 <span className="text-sm font-bold text-slate-900">
                   {progress?.watchedCount ?? 0}/{progress?.totalCount ?? 0}{" "}
-                  Watched{" "}
-                  <span className="text-xs font-semibold text-[#f0440a]">
-                    ({progress?.percentage ?? 0}%)
-                  </span>
+                  lessons
                 </span>
               )}
             </div>
@@ -259,37 +302,6 @@ export const CourseCard = ({
           aria-label={`Explore course details: ${title}`}
           className="group/badge relative flex h-[62px] w-[62px] shrink-0 cursor-pointer items-center justify-center rounded-full focus:outline-none focus:ring-2 focus:ring-[#ff5a2a]/40"
         >
-          {/* Progress Ring behind rotating button (visible in My Learning) */}
-          {progress && (
-            <svg
-              viewBox="0 0 100 100"
-              className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
-              aria-hidden="true"
-            >
-              <circle
-                cx="50"
-                cy="50"
-                r="46"
-                fill="none"
-                stroke="#e2e8f0"
-                strokeWidth="4"
-              />
-              <circle
-                cx="50"
-                cy="50"
-                r="46"
-                fill="none"
-                stroke={progress.isCompleted ? "#10b981" : "#ff5a2a"}
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray={2 * Math.PI * 46}
-                strokeDashoffset={
-                  2 * Math.PI * 46 * (1 - (progress.percentage || 0) / 100)
-                }
-              />
-            </svg>
-          )}
-
           {/* Continuously Rotating Circular Text Ring */}
           <svg
             viewBox="0 0 100 100"
@@ -302,21 +314,19 @@ export const CourseCard = ({
                 d="M 50, 50 m -36, 0 a 36,36 0 1,1 72,0 a 36,36 0 1,1 -72,0"
               />
             </defs>
-            {!progress && (
-              <circle
-                cx="50"
-                cy="50"
-                r="46"
-                fill="none"
-                stroke="currentColor"
-                strokeOpacity="0.18"
-                strokeWidth="1"
-              />
-            )}
+            <circle
+              cx="50"
+              cy="50"
+              r="46"
+              fill="none"
+              stroke="currentColor"
+              strokeOpacity="0.18"
+              strokeWidth="1"
+            />
             <text className="fill-current text-[9.5px] font-semibold uppercase tracking-[0.21em]">
               <textPath href={`#${circleId}`} startOffset="0%">
                 {learningInfo
-                  ? "• WATCH COURSE • CONTINUE"
+                  ? "• VIEW COURSE • DETAILS"
                   : "• EXPLORE COURSE • JOIN NOW"}
               </textPath>
             </text>

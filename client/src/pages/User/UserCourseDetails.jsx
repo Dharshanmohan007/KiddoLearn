@@ -1,19 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import {
-  BookOpen,
-  Bookmark,
-  CheckCircle2,
-  Clock,
-  PauseCircle,
-  Play,
-  RotateCcw,
-} from "lucide-react";
+import { BookOpen, Bookmark, Play } from "lucide-react";
 import UserLayout from "../../components/User/UserLayout";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
-import CourseDetailsSidebarCard from "../../components/Admin/CourseDetailsSidebarCard";
-import CourseCurriculumSection from "../../components/Admin/CourseCurriculumSection";
+import UnpurchasedCourseDetailsView from "../../components/User/UnpurchasedCourseDetailsView";
+import PurchasedCourseDetailsView from "../../components/User/PurchasedCourseDetailsView";
+import CourseUnlockModal from "../../components/User/CourseUnlockModal";
 import { getCourseById } from "../../data/coursesData";
 import {
   getInstructorCourseById,
@@ -27,9 +20,11 @@ import {
   getCourseResumeState,
   getCourseWatchProgress,
   getEnrolledCourseIds,
+  getPurchasedChapterIds,
   getSampleLessonVideoUrl,
   getSavedCourseIds,
   getWatchedMap,
+  purchaseCourseChapter,
   saveLessonStoppedTime,
   toggleLessonWatched,
   toggleSavedCourseId,
@@ -42,10 +37,15 @@ export const UserCourseDetails = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [savedIds, setSavedIds] = useState(getSavedCourseIds);
   const [enrolledIds, setEnrolledIds] = useState(getEnrolledCourseIds);
+  const [purchasedChapterIds, setPurchasedChapterIds] = useState(() =>
+    getPurchasedChapterIds(courseId)
+  );
   const [watchedMap, setWatchedMap] = useState(getWatchedMap);
   const [resumeState, setResumeState] = useState(() =>
     getCourseResumeState(courseId)
   );
+  const [isHeroPlaying, setIsHeroPlaying] = useState(false);
+  const [unlockModalState, setUnlockModalState] = useState(null);
 
   const course =
     getCourseById(courseId) ||
@@ -58,6 +58,7 @@ export const UserCourseDetails = () => {
       chapters.flatMap((ch) =>
         (ch.lessons || []).map((lesson) => ({
           ...lesson,
+          chapterId: ch.id,
           chapterTitle: ch.title,
           chapterNumber: ch.number,
         }))
@@ -84,7 +85,7 @@ export const UserCourseDetails = () => {
   const activeLesson = allLessons[currentLessonIndex] || allLessons[0] || null;
   const activeVideoUrl = activeLesson
     ? getLessonVideoUrl(activeLesson) ||
-      getSampleLessonVideoUrl(activeLesson, currentLessonIndex)
+      getSampleLessonVideoUrl(activeLesson, currentLessonIndex, course)
     : "";
 
   const activeStopInfo = activeLesson
@@ -150,6 +151,63 @@ export const UserCourseDetails = () => {
 
   const isSaved = course ? savedIds.includes(course.id) : false;
   const isEnrolled = course ? enrolledIds.includes(course.id) : false;
+  const isUnpurchasedCourseView = Boolean(course) && !isEnrolled && !isMyLearningView;
+
+  const courseFee = useMemo(() => {
+    const numFee = Number(course?.fee);
+    if (Number.isFinite(numFee) && numFee > 0) return numFee;
+    const digits = parseInt(
+      String(course?.price || "").replace(/[^0-9]/g, ""),
+      10
+    );
+    return Number.isFinite(digits) && digits > 0 ? digits : 499;
+  }, [course?.fee, course?.price]);
+
+  const originalFee = Number(course?.originalFee) || 0;
+
+  const handleOpenCoursePurchase = () => {
+    if (!course) return;
+    setUnlockModalState({
+      mode: "course",
+      chapter: null,
+      lesson: null,
+    });
+  };
+
+  const handleOpenChapterPurchase = (chapter, lesson = null) => {
+    if (!course || !chapter) return;
+    setUnlockModalState({
+      mode: "chapter",
+      chapter,
+      lesson,
+    });
+  };
+
+  const handleCompleteChapterPurchase = (chapter) => {
+    if (!course || !chapter) return;
+    const updatedChapters = purchaseCourseChapter(course.id, chapter.id);
+    setPurchasedChapterIds(updatedChapters);
+    setUnlockModalState(null);
+    toast.success(
+      `Unlocked "${chapter.title}"! You can now watch all lessons in this chapter.`
+    );
+    const targetLesson =
+      unlockModalState?.lesson || chapter.lessons?.[0] || null;
+    if (targetLesson) {
+      setIsHeroPlaying(true);
+      handleSelectLesson(targetLesson, true);
+    }
+  };
+
+  const handleCompleteCoursePurchase = () => {
+    if (!course) return;
+    const next = enrollInCourse(course.id);
+    setEnrolledIds(next);
+    setUnlockModalState(null);
+    toast.success(
+      `Purchased & enrolled in "${course.title}"! Added to My Learning.`
+    );
+  };
 
   const progress = useMemo(
     () => getCourseWatchProgress(course, watchedMap),
@@ -275,11 +333,7 @@ export const UserCourseDetails = () => {
       handleResumeSavedPosition();
       return;
     }
-    const next = enrollInCourse(course.id);
-    setEnrolledIds(next);
-    toast.success(
-      `Purchased & enrolled in "${course.title}"! Added to My Learning.`
-    );
+    handleOpenCoursePurchase();
   };
 
   const handleToggleWatchedStatus = (e, lesson) => {
@@ -303,141 +357,6 @@ export const UserCourseDetails = () => {
         },
         { label: course ? course.title : "Course Details" },
       ];
-
-  // Left-side inline Video Player + Exact Stopped Timing Resume UI
-  const leftVideoPlayerSlot = course ? (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-[#0a0605] text-white">
-      <div className="relative aspect-video w-full bg-black">
-        <video
-          ref={videoRef}
-          key={`${course.id}-${activeLesson?.id || "default"}`}
-          src={activeVideoUrl}
-          poster={course.image}
-          controls
-          playsInline
-          onLoadedMetadata={handleVideoLoadedMetadata}
-          onTimeUpdate={handleVideoTimeUpdate}
-          onPause={handleVideoPauseOrSeek}
-          onSeeked={handleVideoPauseOrSeek}
-          onEnded={handleVideoEnded}
-          className="h-full w-full object-cover"
-        />
-
-        {/* Stopped-Timing Overlay Chip */}
-        {activeStoppedSeconds > 0 && (
-          <div className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#0a0605]/85 px-3 py-1 text-[11px] font-bold text-white shadow-md ring-1 ring-white/15 backdrop-blur-xs">
-            <PauseCircle className="h-3.5 w-3.5 text-[#ff5a2a]" />
-            <span>
-              Stopped at {formatStoppedTimestamp(activeStoppedSeconds)}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Active Lesson & Resume Metadata Bar */}
-      <div className="flex flex-col gap-2.5 border-t border-white/10 bg-[#0a0605] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#ff5a2a]">
-            {activeLesson?.chapterTitle || "Now Playing"} •{" "}
-            {activeLesson?.duration || course.duration}
-          </p>
-          <p className="truncate text-xs font-bold text-white sm:text-sm">
-            {activeLesson?.title || course.title}
-          </p>
-          {activeStoppedSeconds > 0 ? (
-            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-white/75">
-              <Clock className="h-3 w-3 text-[#ff7650]" />
-              <span>
-                Left off at{" "}
-                <strong className="text-white">
-                  {formatStoppedTimestamp(activeStoppedSeconds)}
-                </strong>
-                {activeStoppedWhen ? ` (${activeStoppedWhen})` : ""}
-              </span>
-            </p>
-          ) : (
-            <p className="mt-0.5 text-[11px] text-white/60">
-              Your exact playback time is saved automatically whenever you pause or leave.
-            </p>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          {activeStoppedSeconds > 0 ? (
-            <>
-              <button
-                type="button"
-                onClick={handleResumeSavedPosition}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-3.5 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#cf3607]"
-              >
-                <Play className="h-3 w-3 fill-current" />
-                Resume {formatStoppedTimestamp(activeStoppedSeconds)}
-              </button>
-              <button
-                type="button"
-                onClick={handleRestartLesson}
-                title="Restart lesson from 00:00"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white/90 transition hover:bg-white/20"
-              >
-                <RotateCcw className="h-3 w-3" />
-                00:00
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={handleResumeSavedPosition}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-3.5 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-[#cf3607]"
-            >
-              <Play className="h-3 w-3 fill-current" />
-              Watch Lesson
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  ) : null;
-
-  // Compact Watch Progress Banner inside Left Card
-  const leftProgressBanner = course ? (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            Course Progress
-          </p>
-          <p className="mt-0.5 text-sm font-bold text-slate-900">
-            {progress.watchedCount} of {progress.totalCount} lessons watched (
-            {progress.percentage}%)
-          </p>
-        </div>
-        <span
-          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-            progress.isCompleted
-              ? "bg-emerald-500/15 text-emerald-700"
-              : "bg-indigo-50 text-[#f0440a]"
-          }`}
-        >
-          {progress.isCompleted ? (
-            <>
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Completed
-            </>
-          ) : (
-            `${progress.totalCount - progress.watchedCount} remaining`
-          )}
-        </span>
-      </div>
-      <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-        <div
-          style={{ width: `${progress.percentage}%` }}
-          className={`h-full rounded-full transition-all duration-300 ${
-            progress.isCompleted ? "bg-emerald-500" : "bg-[#f0440a]"
-          }`}
-        />
-      </div>
-    </div>
-  ) : null;
 
   return (
     <UserLayout searchQuery={searchQuery} onSearchChange={setSearchQuery}>
@@ -481,7 +400,7 @@ export const UserCourseDetails = () => {
                   ? activeStoppedSeconds > 0
                     ? `Resume (${formatStoppedTimestamp(activeStoppedSeconds)})`
                     : "Continue Watching"
-                  : "Buy & Join Course"}
+                  : `Buy Course • ₹${courseFee}`}
               </button>
             </div>
           )}
@@ -504,38 +423,88 @@ export const UserCourseDetails = () => {
               {isMyLearningView ? "Back to My Learning" : "Browse All Courses"}
             </Link>
           </div>
+        ) : isUnpurchasedCourseView ? (
+          <UnpurchasedCourseDetailsView
+            course={course}
+            chapters={chapters}
+            allLessons={allLessons}
+            courseFee={courseFee}
+            originalFee={originalFee}
+            purchasedChapterIds={purchasedChapterIds}
+            activeLesson={activeLesson}
+            activeVideoUrl={activeVideoUrl}
+            isHeroPlaying={isHeroPlaying}
+            onStartHeroPlayback={(lesson) => {
+              setIsHeroPlaying(true);
+              handleSelectLesson(lesson, true);
+            }}
+            videoRef={videoRef}
+            activeStoppedSeconds={activeStoppedSeconds}
+            activeStoppedWhen={activeStoppedWhen}
+            onVideoLoadedMetadata={handleVideoLoadedMetadata}
+            onVideoTimeUpdate={handleVideoTimeUpdate}
+            onVideoPauseOrSeek={handleVideoPauseOrSeek}
+            onVideoEnded={handleVideoEnded}
+            onRestartLesson={handleRestartLesson}
+            onPlayLesson={(lesson) => {
+              setIsHeroPlaying(true);
+              handleSelectLesson(lesson, true);
+            }}
+            userWatchState={{
+              activeLessonId: isHeroPlaying ? activeLesson?.id : null,
+              watchedIds: progress.watchedIds,
+              lessonTimestamps: resumeState.lessons,
+              onToggleWatched: handleToggleWatchedStatus,
+              formatStoppedTimestamp,
+              formatLastWatchedTime,
+            }}
+            onUnlockChapter={handleOpenChapterPurchase}
+            onUnlockCourse={handleOpenCoursePurchase}
+          />
         ) : (
-          <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 sm:gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
-            {/* Left Side: Live Video + Stopped Timing + Admin Replicated Summary */}
-            <div className="min-w-0 lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-1">
-              <CourseDetailsSidebarCard
-                course={course}
-                hideStatusBadge
-                enableAdminInstructorLink={false}
-                topMediaSlot={leftVideoPlayerSlot}
-                afterSummarySlot={leftProgressBanner}
-              />
-            </div>
-
-            {/* Right Side: Replicated Chapter & Lesson List with Stopped Timestamps */}
-            <div className="min-w-0 lg:col-span-5 lg:h-full lg:overflow-y-auto lg:pr-1">
-              <CourseCurriculumSection
-                course={course}
-                chapters={chapters}
-                onPlayLesson={(lesson) => handleSelectLesson(lesson, true)}
-                userWatchState={{
-                  activeLessonId: activeLesson?.id,
-                  watchedIds: progress.watchedIds,
-                  lessonTimestamps: resumeState.lessons,
-                  onToggleWatched: handleToggleWatchedStatus,
-                  formatStoppedTimestamp,
-                  formatLastWatchedTime,
-                }}
-              />
-            </div>
-          </div>
+          <PurchasedCourseDetailsView
+            course={course}
+            chapters={chapters}
+            courseFee={courseFee}
+            originalFee={originalFee}
+            isEnrolled={isEnrolled}
+            purchasedChapterIds={purchasedChapterIds}
+            activeLesson={activeLesson}
+            activeVideoUrl={activeVideoUrl}
+            videoRef={videoRef}
+            activeStoppedSeconds={activeStoppedSeconds}
+            activeStoppedWhen={activeStoppedWhen}
+            formatStoppedTimestamp={formatStoppedTimestamp}
+            formatLastWatchedTime={formatLastWatchedTime}
+            progress={progress}
+            resumeState={resumeState}
+            onVideoLoadedMetadata={handleVideoLoadedMetadata}
+            onVideoTimeUpdate={handleVideoTimeUpdate}
+            onVideoPauseOrSeek={handleVideoPauseOrSeek}
+            onVideoEnded={handleVideoEnded}
+            onRestartLesson={handleRestartLesson}
+            onPlayLesson={(lesson) => handleSelectLesson(lesson, true)}
+            onToggleWatched={handleToggleWatchedStatus}
+            onUnlockChapter={handleOpenChapterPurchase}
+            onUnlockCourse={handleOpenCoursePurchase}
+          />
         )}
       </div>
+
+      {/* Chapter / Full Course Purchase Unlock Popup (Reference Image 2) */}
+      <CourseUnlockModal
+        open={Boolean(unlockModalState)}
+        mode={unlockModalState?.mode || "chapter"}
+        course={course}
+        chapter={unlockModalState?.chapter}
+        lesson={unlockModalState?.lesson}
+        chapters={chapters}
+        courseFee={courseFee}
+        originalFee={originalFee}
+        onClose={() => setUnlockModalState(null)}
+        onPurchaseChapter={handleCompleteChapterPurchase}
+        onPurchaseCourse={handleCompleteCoursePurchase}
+      />
     </UserLayout>
   );
 };

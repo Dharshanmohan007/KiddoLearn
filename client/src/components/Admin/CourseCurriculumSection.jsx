@@ -26,6 +26,7 @@ export default function CourseCurriculumSection({
   onEditLesson,
   onDeleteLesson,
   userWatchState = null,
+  purchaseState = null,
 }) {
   const chapters = useMemo(() => {
     if (Array.isArray(chaptersProp) && chaptersProp.length > 0) {
@@ -61,6 +62,11 @@ export default function CourseCurriculumSection({
     [userWatchState?.watchedIds]
   );
 
+  const unlockedChapterSet = useMemo(
+    () => new Set(purchaseState?.purchasedChapterIds || []),
+    [purchaseState?.purchasedChapterIds]
+  );
+
   return (
     <div className="min-w-0 space-y-5">
       <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -78,6 +84,12 @@ export default function CourseCurriculumSection({
             </p>
           </div>
 
+          {typeof userWatchState?.progressPct === "number" && (
+            <span className="headfont text-base font-extrabold text-[#f0440a] sm:text-lg">
+              {userWatchState.progressPct}%
+            </span>
+          )}
+
           {editable && (
             <button
               type="button"
@@ -90,10 +102,69 @@ export default function CourseCurriculumSection({
           )}
         </div>
 
+        {/* Overall Course Completion Progress Bar (My Learning / Purchased View matching Image 2) */}
+        {typeof userWatchState?.progressPct === "number" && (
+          <div className="mt-3.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              style={{ width: `${userWatchState.progressPct}%` }}
+              className={`h-full rounded-full transition-all duration-300 ${
+                userWatchState.progressPct >= 100
+                  ? "bg-emerald-500"
+                  : "bg-gradient-to-r from-[#f0440a] to-[#ff7650]"
+              }`}
+            />
+          </div>
+        )}
+
+        {/* Full-Course Purchase Strip (for Unpurchased / Partially Unlocked View) */}
+        {purchaseState &&
+          !purchaseState.isCourseEnrolled &&
+          !purchaseState.compactBundleBar && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f0440a]/20 bg-[#fff6f2] p-3.5">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-[#f0440a]">
+                Full Course Access
+              </p>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+                <button
+                  type="button"
+                  onClick={() => purchaseState.onUnlockCourse?.()}
+                  className="headfont cursor-pointer text-xl font-extrabold text-slate-900 transition hover:text-[#f0440a]"
+                  title="Buy complete course"
+                >
+                  ₹{purchaseState.courseFee}
+                </button>
+                {Number(purchaseState.originalFee) > Number(purchaseState.courseFee) && (
+                  <span className="text-xs font-medium text-slate-400 line-through">
+                    ₹{purchaseState.originalFee}
+                  </span>
+                )}
+                {purchaseState.purchasedChapterIds?.length > 0 && (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                    {purchaseState.purchasedChapterIds.length}/{chapters.length} chapters unlocked
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => purchaseState.onUnlockCourse?.()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-4 py-2 text-xs font-bold text-white shadow-sm shadow-[#f0440a]/20 transition hover:bg-[#cf3607]"
+            >
+              Buy Full Course
+            </button>
+          </div>
+        )}
+
         {/* Chapter Accordions */}
         <div className="mt-5 space-y-3">
           {chapters.map((chapter, chapterIdx) => {
             const isOpen = expandedIds.includes(chapter.id);
+            const isChapterUnlocked = purchaseState
+              ? Boolean(purchaseState.isCourseEnrolled) ||
+                unlockedChapterSet.has(chapter.id)
+              : false;
             return (
               <div
                 key={chapter.id}
@@ -141,9 +212,42 @@ export default function CourseCurriculumSection({
                         {chapter.lessons.length} lessons
                         {chapter.duration ? ` • ${chapter.duration}` : ""}
                       </span>
-                      <span className="inline-flex items-center rounded-full border border-[#f0440a]/25 bg-[#f0440a]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#f0440a]">
-                        ₹{chapter.price ?? 199}
-                      </span>
+                      {purchaseState ? (
+                        isChapterUnlocked ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Unlocked
+                          </span>
+                        ) : (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              purchaseState.onUnlockChapter?.(chapter);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                purchaseState.onUnlockChapter?.(chapter);
+                              }
+                            }}
+                            title={`Unlock "${chapter.title}" for ₹${chapter.price ?? 199}`}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#f0440a]/30 bg-[#f0440a]/10 px-2.5 py-1 text-[11px] font-bold text-[#f0440a] transition hover:bg-[#f0440a] hover:text-white"
+                          >
+                            <Lock className="h-3 w-3" />
+                            <span>
+                              {purchaseState.unlockButtonPrefix || "Buy"} ₹
+                              {chapter.price ?? 199}
+                            </span>
+                          </span>
+                        )
+                      ) : (
+                        <span className="inline-flex items-center rounded-full border border-[#f0440a]/25 bg-[#f0440a]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#f0440a]">
+                          ₹{chapter.price ?? 199}
+                        </span>
+                      )}
                       <span className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-600">
                         <ChevronDown
                           className={`h-4 w-4 transition-transform duration-200 ${
@@ -217,19 +321,38 @@ export default function CourseCurriculumSection({
                                 )
                               : 0;
 
+                          const isLockedForPurchase =
+                            Boolean(purchaseState) &&
+                            !isChapterUnlocked &&
+                            !lesson.free;
+                          const isAccessible = purchaseState
+                            ? !isLockedForPurchase
+                            : Boolean(userWatchState) || Boolean(lesson.free);
+
                           return (
                             <li
                               key={lesson.id}
-                              className={`transition-colors ${
-                                isCurrent
-                                  ? "bg-indigo-50/70"
-                                  : "hover:bg-slate-50"
+                              className={`relative transition-colors ${
+                                isWatched
+                                  ? "bg-[#fff6f2]/90 before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-[4px] before:bg-[#f0440a]"
+                                  : isCurrent
+                                    ? "bg-indigo-50/70"
+                                    : "hover:bg-slate-50"
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => onPlayLesson?.(lesson)}
+                                  onClick={() => {
+                                    if (isLockedForPurchase) {
+                                      purchaseState?.onUnlockChapter?.(
+                                        chapter,
+                                        lesson
+                                      );
+                                      return;
+                                    }
+                                    onPlayLesson?.(lesson);
+                                  }}
                                   className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left sm:gap-3 sm:px-4 sm:py-3"
                                 >
                                   <div className="flex min-w-0 items-center gap-3">
@@ -238,15 +361,15 @@ export default function CourseCurriculumSection({
                                         isCurrent
                                           ? "bg-[#f0440a] text-white shadow-xs"
                                           : isWatched
-                                            ? "bg-emerald-500/15 text-emerald-700"
-                                            : userWatchState || lesson.free
+                                            ? "bg-[#f0440a]/15 text-[#f0440a]"
+                                            : isAccessible
                                               ? "bg-indigo-50 text-[#f0440a]"
                                               : "bg-slate-100 text-slate-400"
                                       }`}
                                     >
                                       {isWatched && !isCurrent ? (
                                         <CheckCircle2 className="h-4 w-4" />
-                                      ) : userWatchState || lesson.free ? (
+                                      ) : isAccessible ? (
                                         <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                                       ) : (
                                         <Lock className="h-3.5 w-3.5" />
@@ -287,21 +410,25 @@ export default function CourseCurriculumSection({
                                   </div>
 
                                   <div className="flex shrink-0 items-center gap-2 text-xs">
-                                    {!userWatchState && lesson.free && (
-                                      <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#f0440a]">
-                                        Preview
-                                      </span>
-                                    )}
+                                    {lesson.free &&
+                                      (!userWatchState ||
+                                        (purchaseState && !isChapterUnlocked)) && (
+                                        <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-bold uppercase text-[#f0440a]">
+                                          {purchaseState ? "Free" : "Preview"}
+                                        </span>
+                                      )}
                                     <span className="text-slate-500">
                                       {lesson.duration}
                                     </span>
-                                    {!editable && !userWatchState && (
-                                      <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-                                    )}
+                                    {!editable &&
+                                      (!userWatchState || isLockedForPurchase) && (
+                                        <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                                      )}
                                   </div>
                                 </button>
 
-                                {userWatchState?.onToggleWatched && (
+                                {userWatchState?.onToggleWatched &&
+                                  !isLockedForPurchase && (
                                   <button
                                     type="button"
                                     onClick={(e) =>
@@ -309,7 +436,7 @@ export default function CourseCurriculumSection({
                                     }
                                     className={`mr-3 shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
                                       isWatched
-                                        ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25"
+                                        ? "bg-[#f0440a]/12 text-[#f0440a] hover:bg-[#f0440a]/20"
                                         : "bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-[#f0440a]"
                                     }`}
                                   >

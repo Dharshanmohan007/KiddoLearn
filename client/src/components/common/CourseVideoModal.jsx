@@ -1,8 +1,8 @@
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { Play, X } from "lucide-react";
-
-const SAMPLE_VIDEO_URL =
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
+import CustomCourseVideoPlayer from "../User/CustomCourseVideoPlayer";
+import { getLessonVideoUrl } from "../../services/instructorCourseService";
+import { getSampleLessonVideoUrl } from "../../services/learningService";
 
 export default function CourseVideoModal({
   open,
@@ -27,8 +27,11 @@ export default function CourseVideoModal({
     id: "intro",
     title: "Course Introduction & Overview",
     duration: "02:30",
-    videoUrl: SAMPLE_VIDEO_URL,
   };
+
+  const resolvedVideoUrl =
+    getLessonVideoUrl(currentLesson) ||
+    getSampleLessonVideoUrl(currentLesson, 0, course);
 
   return (
     <div
@@ -45,7 +48,7 @@ export default function CourseVideoModal({
         className="fixed inset-0 cursor-default"
       />
 
-      {/* Modal Container matching Image 7 in Learnix #0a0605 + #ff5a2a palette */}
+      {/* Modal Container in KiddoLearn #0a0605 + #ff5a2a palette */}
       <div className="relative z-10 w-full max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-[#0a0605] text-white shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6">
@@ -68,17 +71,13 @@ export default function CourseVideoModal({
 
         {/* Video Player */}
         <div className="bg-black px-5 pt-4 sm:px-6">
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-[#14100f]">
-            <video
-              key={currentLesson.id}
-              src={currentLesson.videoUrl || SAMPLE_VIDEO_URL}
-              poster={course.image}
-              controls
-              autoPlay
-              playsInline
-              className="h-full w-full object-cover"
-            />
-          </div>
+          <CustomCourseVideoPlayer
+            course={course}
+            courseId={course.id}
+            lesson={currentLesson}
+            videoUrl={resolvedVideoUrl}
+            poster={course.image}
+          />
         </div>
 
         {/* Sample / Preview Lessons List */}
