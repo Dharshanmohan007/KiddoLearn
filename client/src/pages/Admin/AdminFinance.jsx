@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
   BookOpen,
@@ -7,7 +6,6 @@ import {
   CheckCircle2,
   Clock,
   Download,
-  Eye,
   GitFork,
   IndianRupee,
   Landmark,
@@ -145,7 +143,6 @@ const TOP_COURSES = [
 ];
 
 export const AdminFinance = () => {
-  const navigate = useNavigate();
   const [fromDate, setFromDate] = useState("2026-11-01");
   const [toDate, setToDate] = useState("2026-12-01");
   const [ledgerTab, setLedgerTab] = useState("splits");
@@ -460,8 +457,7 @@ export const AdminFinance = () => {
                   <th className="px-4 py-3.5">Total Paid</th>
                   <th className="px-4 py-3.5">Instructor (80%)</th>
                   <th className="px-4 py-3.5">Platform (20%)</th>
-                  <th className="px-4 py-3.5 text-right">Split Status</th>
-                  <th className="px-5 py-3.5 text-center">Action</th>
+                  <th className="px-5 py-3.5 text-right">Split Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
@@ -500,7 +496,7 @@ export const AdminFinance = () => {
                       <td className="px-4 py-3.5 font-semibold text-[#f0440a]">
                         ₹{platformShare}
                       </td>
-                      <td className="px-4 py-3.5 text-right">
+                      <td className="px-5 py-3.5 text-right">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                             isSettled
@@ -525,21 +521,6 @@ export const AdminFinance = () => {
                           {tx.date}
                         </p>
                       </td>
-                      <td className="px-5 py-3.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(`/admin/finance/${tx.id}`, {
-                              state: { transaction: tx },
-                            })
-                          }
-                          title={`View ${tx.id} split details`}
-                          aria-label={`View ${tx.id} split details`}
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-indigo-50 text-[#f0440a] transition-colors hover:bg-indigo-100"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </button>
-                      </td>
                     </tr>
                   );
                 })}
@@ -557,8 +538,7 @@ export const AdminFinance = () => {
                   <th className="px-4 py-3.5">Gross Volume</th>
                   <th className="px-4 py-3.5">Auto-Credited (80%)</th>
                   <th className="px-4 py-3.5">Last Split</th>
-                  <th className="px-4 py-3.5 text-right">Route Status</th>
-                  <th className="px-5 py-3.5 text-center">Action</th>
+                  <th className="px-5 py-3.5 text-right">Route Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
@@ -592,7 +572,7 @@ export const AdminFinance = () => {
                       <td className="px-4 py-3.5 text-slate-500">
                         {acc.lastTransfer}
                       </td>
-                      <td className="px-4 py-3.5 text-right">
+                      <td className="px-5 py-3.5 text-right">
                         <span
                           className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                             isActive
@@ -602,21 +582,6 @@ export const AdminFinance = () => {
                         >
                           {isActive ? "Active" : "KYC Pending"}
                         </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-center">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigate(`/admin/finance/${acc.id}`, {
-                              state: { account: acc },
-                            })
-                          }
-                          title={`View ${acc.instructor} route account details`}
-                          aria-label={`View ${acc.instructor} route account details`}
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl bg-indigo-50 text-[#f0440a] transition-colors hover:bg-indigo-100"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </button>
                       </td>
                     </tr>
                   );
