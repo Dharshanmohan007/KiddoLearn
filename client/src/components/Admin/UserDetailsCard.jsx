@@ -146,15 +146,17 @@ export default function UserDetailsCard({
               </div>
 
               <p className="mt-1 text-xs font-medium text-slate-500 sm:text-sm">
-                {profile.gradeLevel
-                  ? `Grade ${profile.gradeLevel} Learner`
+                {profile.grade || profile.gradeLevel
+                  ? `${profile.grade || profile.gradeLevel} Learner${
+                      profile.board ? ` • ${profile.board}` : ""
+                    }`
                   : "Learnix Student Account"}
               </p>
 
               <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="h-3.5 w-3.5 text-[#f0440a]" />
-                  {profile.city || "Bengaluru, India"}
+                  {profile.address || profile.city || "Bengaluru, India"}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Globe className="h-3.5 w-3.5 text-[#f0440a]" />

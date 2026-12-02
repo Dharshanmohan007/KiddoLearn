@@ -44,9 +44,12 @@ export default function UserOverviewTab({
     "Student";
 
   const interests =
-    Array.isArray(profile.interests) && profile.interests.length > 0
-      ? profile.interests
-      : DEFAULT_INTERESTS;
+    Array.isArray(profile.learningGoals?.favoriteSubjects) &&
+    profile.learningGoals.favoriteSubjects.length > 0
+      ? profile.learningGoals.favoriteSubjects
+      : Array.isArray(profile.interests) && profile.interests.length > 0
+        ? profile.interests
+        : DEFAULT_INTERESTS;
 
   return (
     <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-12">
@@ -87,7 +90,7 @@ export default function UserOverviewTab({
                   Grade Level
                 </p>
                 <p className="truncate text-xs font-bold text-slate-800">
-                  {profile.gradeLevel ? `Std ${profile.gradeLevel}` : "Std 6 – 8"}
+                  {profile.grade || profile.gradeLevel || "Std 6 – 8"}
                 </p>
               </div>
             </div>
@@ -118,6 +121,31 @@ export default function UserOverviewTab({
               </div>
             </div>
           </div>
+
+          {(profile.learningGoals?.primaryGoal ||
+            profile.learningPreferences?.learningStyle ||
+            profile.learningPreferences?.dailyStudyTime) && (
+            <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-600">
+              {profile.learningGoals?.primaryGoal && (
+                <span className="rounded-lg bg-slate-50 px-2.5 py-1 border border-slate-100">
+                  <strong className="text-slate-800">Goal:</strong>{" "}
+                  {profile.learningGoals.primaryGoal}
+                </span>
+              )}
+              {profile.learningPreferences?.learningStyle && (
+                <span className="rounded-lg bg-slate-50 px-2.5 py-1 border border-slate-100">
+                  <strong className="text-slate-800">Style:</strong>{" "}
+                  {profile.learningPreferences.learningStyle}
+                </span>
+              )}
+              {profile.learningPreferences?.dailyStudyTime && (
+                <span className="rounded-lg bg-slate-50 px-2.5 py-1 border border-slate-100">
+                  <strong className="text-slate-800">Study Time:</strong>{" "}
+                  {profile.learningPreferences.dailyStudyTime}
+                </span>
+              )}
+            </div>
+          )}
 
           <div className="mt-5 border-t border-slate-100 pt-4">
             <p className="text-xs font-semibold text-slate-800">
@@ -337,7 +365,7 @@ export default function UserOverviewTab({
               <div>
                 <dt className="text-[10px] text-slate-400">City / Location</dt>
                 <dd className="font-semibold text-slate-800">
-                  {profile.city || "Bengaluru, India"}
+                  {profile.address || profile.city || "Bengaluru, India"}
                 </dd>
               </div>
             </div>

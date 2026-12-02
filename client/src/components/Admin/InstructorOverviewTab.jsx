@@ -10,6 +10,7 @@ import {
   Mail,
   MapPin,
   Phone,
+  RefreshCw,
   ShieldCheck,
   Star,
   User,
@@ -55,6 +56,7 @@ const SAMPLE_REVIEWS = [
 export default function InstructorOverviewTab({
   instructor,
   courses = [],
+  coursesLoading = false,
   onViewAllCourses,
   onOpenCourse,
 }) {
@@ -100,9 +102,15 @@ export default function InstructorOverviewTab({
       ? profile.experienceHistory
       : [
           {
-            role: profile.qualification || "Lead Subject Educator",
-            org: "Learnix Academy",
-            period: "2021 – Present",
+            role:
+              profile.qualifications ||
+              profile.qualification ||
+              "Lead Subject Educator",
+            org: profile.subjectSpecialization || "Learnix Academy",
+            period:
+              profile.experienceYears > 0
+                ? `${profile.experienceYears}+ Years Teaching Experience`
+                : "2021 – Present",
           },
           {
             role: "Senior Curriculum Mentor",
@@ -193,79 +201,90 @@ export default function InstructorOverviewTab({
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[520px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="pb-2.5 pr-3">Course</th>
-                  <th className="pb-2.5 px-3">Students</th>
-                  <th className="pb-2.5 px-3">Rating</th>
-                  <th className="pb-2.5 px-3">Fee</th>
-                  <th className="pb-2.5 pl-3 text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {courses.map((course) => {
-                  const isApproved = course.status === "approved";
-                  const isPending = course.status === "pending";
-                  return (
-                    <tr
-                      key={course.id}
-                      onClick={() => onOpenCourse?.(course)}
-                      className="cursor-pointer transition-colors hover:bg-slate-50/80"
-                    >
-                      <td className="py-3 pr-3">
-                        <div className="flex items-center gap-3">
-                          {course.image ? (
-                            <img
-                              src={course.image}
-                              alt={course.title}
-                              className="h-9 w-12 shrink-0 rounded-lg object-cover"
-                            />
-                          ) : (
-                            <span className="grid h-9 w-12 shrink-0 place-items-center rounded-lg bg-[#f0440a]/10 text-[#f0440a]">
-                              <BookOpen className="h-4 w-4" />
-                            </span>
-                          )}
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-slate-900">
-                              {course.title}
-                            </p>
-                            <p className="text-[11px] text-slate-400">
-                              {course.grade} • {course.eduCategory || "Curriculum"}
-                            </p>
+            {coursesLoading ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
+                <RefreshCw className="h-4 w-4 animate-spin text-[#f0440a]" />
+                Loading instructor courses...
+              </div>
+            ) : courses.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 py-6 text-center text-xs text-slate-500">
+                No courses created by this instructor yet.
+              </div>
+            ) : (
+              <table className="w-full min-w-[520px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <th className="pb-2.5 pr-3">Course</th>
+                    <th className="pb-2.5 px-3">Students</th>
+                    <th className="pb-2.5 px-3">Rating</th>
+                    <th className="pb-2.5 px-3">Fee</th>
+                    <th className="pb-2.5 pl-3 text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {courses.map((course) => {
+                    const isApproved = course.status === "approved";
+                    const isPending = course.status === "pending";
+                    return (
+                      <tr
+                        key={course.id}
+                        onClick={() => onOpenCourse?.(course)}
+                        className="cursor-pointer transition-colors hover:bg-slate-50/80"
+                      >
+                        <td className="py-3 pr-3">
+                          <div className="flex items-center gap-3">
+                            {course.image ? (
+                              <img
+                                src={course.image}
+                                alt={course.title}
+                                className="h-9 w-12 shrink-0 rounded-lg object-cover"
+                              />
+                            ) : (
+                              <span className="grid h-9 w-12 shrink-0 place-items-center rounded-lg bg-[#f0440a]/10 text-[#f0440a]">
+                                <BookOpen className="h-4 w-4" />
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-slate-900">
+                                {course.title}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {course.grade} • {course.eduCategory || "Curriculum"}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-3 font-medium text-slate-700">
-                        {course.enrollments ?? "—"}
-                      </td>
-                      <td className="px-3">
-                        <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
-                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                          {course.rating || "4.8"}
-                        </span>
-                      </td>
-                      <td className="px-3 font-semibold text-slate-800">
-                        {course.price}
-                      </td>
-                      <td className="pl-3 text-right">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                            isApproved
-                              ? "bg-emerald-100 text-emerald-800"
-                              : isPending
-                                ? "bg-amber-100 text-amber-800"
-                                : "bg-red-100 text-red-800"
-                          }`}
-                        >
-                          {isApproved ? "Published" : isPending ? "In Review" : "Rejected"}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="px-3 font-medium text-slate-700">
+                          {course.enrollments ?? 640}
+                        </td>
+                        <td className="px-3">
+                          <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                            <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                            {course.rating || "4.8"}
+                          </span>
+                        </td>
+                        <td className="px-3 font-semibold text-slate-800">
+                          {course.price}
+                        </td>
+                        <td className="pl-3 text-right">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                              isApproved
+                                ? "bg-emerald-100 text-emerald-800"
+                                : isPending
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-red-100 text-red-800"
+                            }`}
+                          >
+                            {isApproved ? "Published" : isPending ? "In Review" : "Rejected"}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         </section>
 
@@ -402,10 +421,10 @@ export default function InstructorOverviewTab({
               <div>
                 <dt className="text-[10px] text-slate-400">Primary address</dt>
                 <dd className="font-semibold text-slate-800">
-                  {profile.city || "Indiranagar, Bengaluru"}
+                  {profile.address || profile.city || "Indiranagar, Bengaluru"}
                 </dd>
                 <span className="text-[10px] text-slate-400">
-                  {profile.state || "Karnataka, India"}
+                  {profile.state || "India"}
                 </span>
               </div>
             </div>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -11,10 +11,13 @@ import {
   User,
   XCircle,
 } from "lucide-react";
-import { SAMPLE_COURSES } from "./CourseManagementPanel";
+import { normalizeCourse } from "../../utils/courseNormalizer";
 import InstructorOverviewTab from "./InstructorOverviewTab";
 import InstructorCoursesTab from "./InstructorCoursesTab";
 import InstructorActivityTab from "./InstructorActivityTab";
+
+const API_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
 const CUT_BOX =
   "[clip-path:polygon(8%_0,100%_0,100%_74%,92%_100%,0_100%,0_26%)]";
@@ -29,6 +32,8 @@ export default function InstructorDetailsCard({
 }) {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("overview");
+  const [instructorCourses, setInstructorCourses] = useState([]);
+  const [coursesLoading, setCoursesLoading] = useState(false);
 
   const profile = instructor?.profile || {};
   const fullName =
@@ -41,16 +46,44 @@ export default function InstructorDetailsCard({
     instructor?.status ||
     (instructor?.isApproved || instructor?.isVerified ? "approved" : "pending");
 
-  const instructorCourses = useMemo(() => {
-    const matched = SAMPLE_COURSES.filter(
-      (c) => c.instructor.toLowerCase() === fullName.toLowerCase(),
-    );
-    if (matched.length > 0) return matched;
-    return SAMPLE_COURSES.slice(0, 3).map((c) => ({
-      ...c,
-      instructor: fullName,
-    }));
-  }, [fullName]);
+  useEffect(() => {
+    const instId = instructor?.id || instructor?._id;
+    if (!instId) {
+      setInstructorCourses([]);
+      return;
+    }
+    let active = true;
+    const fetchInstructorCourses = async () => {
+      setCoursesLoading(true);
+      try {
+        const token = localStorage.getItem("kiddo_key");
+        const res = await fetch(
+          `${API_URL}/courses/admin?instructor=${encodeURIComponent(instId)}`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+        const data = await res.json();
+        if (active && res.ok && data.success) {
+          setInstructorCourses(
+            (data.data || []).map(normalizeCourse).filter(Boolean)
+          );
+        }
+      } catch (err) {
+        console.error("Failed to fetch instructor courses:", err);
+      } finally {
+        if (active) setCoursesLoading(false);
+      }
+    };
+
+    fetchInstructorCourses();
+    return () => {
+      active = false;
+    };
+  }, [instructor?.id, instructor?._id]);
 
   if (loading) {
     return (
@@ -161,6 +194,7 @@ export default function InstructorDetailsCard({
 
                 <p className="mt-1 text-xs font-medium text-slate-500 sm:text-sm">
                   {profile.subjectSpecialization ||
+                    profile.qualifications ||
                     instructor.qualification ||
                     "Subject Matter Expert & Curriculum Educator"}
                 </p>
@@ -168,7 +202,7 @@ export default function InstructorDetailsCard({
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
                     <MapPin className="h-3.5 w-3.5 text-[#f0440a]" />
-                    {profile.city || "Bengaluru, India"}
+                    {profile.address || profile.city || "Bengaluru, India"}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Globe className="h-3.5 w-3.5 text-[#f0440a]" />
@@ -261,6 +295,7 @@ export default function InstructorDetailsCard({
         <InstructorOverviewTab
           instructor={instructor}
           courses={instructorCourses}
+          coursesLoading={coursesLoading}
           onViewAllCourses={() => setActiveTab("courses")}
           onOpenCourse={handleOpenCourse}
         />
@@ -269,6 +304,7 @@ export default function InstructorDetailsCard({
       {activeTab === "courses" && (
         <InstructorCoursesTab
           courses={instructorCourses}
+          loading={coursesLoading}
           onOpenCourse={handleOpenCourse}
         />
       )}
