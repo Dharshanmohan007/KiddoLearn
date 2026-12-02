@@ -1,71 +1,88 @@
-import React, { useEffect, useState } from "react";
-import { Bell, Check, CheckCheck } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { Bell, Check, CheckCheck, RefreshCw, Trash2 } from "lucide-react";
 
-const SAMPLE_NOTIFICATIONS = [
-  {
-    id: "n1",
-    title: "New instructor application",
-    message: "Priya Nair submitted documents for Std 9–12 Mathematics.",
-    time: "2 min ago",
-    read: false,
-  },
-  {
-    id: "n2",
-    title: "Course enrollment milestone",
-    message: "Algebra & Trigonometry crossed 500 active students.",
-    time: "18 min ago",
-    read: false,
-  },
-  {
-    id: "n3",
-    title: "Payout request pending",
-    message: "Instructor Rohan Kulkarni requested ₹14,500 settlement.",
-    time: "1 hour ago",
-    read: false,
-  },
-  {
-    id: "n4",
-    title: "New student batch registered",
-    message: "32 new students joined Std 6 Science Explorers.",
-    time: "2 hours ago",
-    read: false,
-  },
-  {
-    id: "n5",
-    title: "Course content updated",
-    message: "Physics & Calculus module 4 video uploaded for review.",
-    time: "4 hours ago",
-    read: false,
-  },
-  {
-    id: "n6",
-    title: "Instructor account approved",
-    message: "Meera Deshmukh was verified and granted studio access.",
-    time: "Yesterday",
-    read: true,
-  },
-  {
-    id: "n7",
-    title: "Monthly revenue report ready",
-    message: "October platform finance summary is available to export.",
-    time: "2 days ago",
-    read: true,
-  },
-];
+const API_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
+
+function formatRelativeTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const diffSeconds = Math.floor((Date.now() - date.getTime()) / 1000);
+  if (diffSeconds < 60) return "Just now";
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  if (diffMinutes < 60) return `${diffMinutes}m ago`;
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+function normalizeNotification(item) {
+  return {
+    id: item._id || item.id,
+    title: item.title || "Notification",
+    message: item.message || "",
+    time: item.time || formatRelativeTime(item.createdAt),
+    read: Boolean(item.isRead ?? item.read),
+    link: item.link || "",
+    type: item.type || "system",
+  };
+}
+
+const getAuthToken = () =>
+  localStorage.getItem("kiddo_key") || localStorage.getItem("token");
 
 export default function NotificationMenu({ notifications }) {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState(() =>
-    Array.isArray(notifications) && notifications.length > 0
-      ? notifications
-      : SAMPLE_NOTIFICATIONS
+    Array.isArray(notifications) ? notifications.map(normalizeNotification) : []
   );
+  const [loading, setLoading] = useState(false);
+
+  const fetchNotifications = useCallback(async () => {
+    const token = getAuthToken();
+    if (!token) return;
+
+    try {
+      setLoading(true);
+      const res = await fetch(`${API_URL}/notifications?limit=30`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const json = await res.json();
+      if (res.ok && json.success && Array.isArray(json.data)) {
+        setItems(json.data.map(normalizeNotification));
+      }
+    } catch {
+      // Keep current notifications on transient network error
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (Array.isArray(notifications) && notifications.length > 0) {
-      setItems(notifications);
+    if (Array.isArray(notifications)) {
+      setItems(notifications.map(normalizeNotification));
+      return undefined;
     }
-  }, [notifications]);
+
+    fetchNotifications();
+    const intervalId = setInterval(fetchNotifications, 30000);
+    return () => clearInterval(intervalId);
+  }, [notifications, fetchNotifications]);
+
+  useEffect(() => {
+    if (open && !Array.isArray(notifications)) {
+      fetchNotifications();
+    }
+  }, [open, notifications, fetchNotifications]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -78,14 +95,54 @@ export default function NotificationMenu({ notifications }) {
 
   const unreadCount = items.filter((item) => !item.read).length;
 
-  const markAsRead = (id) => {
+  const markAsRead = async (item) => {
+    const id = item.id;
     setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, read: true } : item))
+      prev.map((entry) => (entry.id === id ? { ...entry, read: true } : entry))
     );
+
+    const token = getAuthToken();
+    if (token && !Array.isArray(notifications)) {
+      fetch(`${API_URL}/notifications/${id}/read`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }).catch(() => {});
+    }
+
+    if (item.link) {
+      setOpen(false);
+      navigate(item.link);
+    }
   };
 
-  const markAllRead = () => {
+  const markAllRead = async () => {
     setItems((prev) => prev.map((item) => ({ ...item, read: true })));
+
+    const token = getAuthToken();
+    if (token && !Array.isArray(notifications)) {
+      fetch(`${API_URL}/notifications/read-all`, {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }).catch(() => {});
+    }
+  };
+
+  const clearAllNotifications = async () => {
+    setItems([]);
+
+    const token = getAuthToken();
+    if (token && !Array.isArray(notifications)) {
+      fetch(`${API_URL}/notifications`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }).catch(() => {});
+    }
   };
 
   return (
@@ -101,7 +158,7 @@ export default function NotificationMenu({ notifications }) {
         <Bell className="h-4 w-4" />
         {unreadCount > 0 && (
           <span className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#f0440a] px-1 text-[10px] font-bold text-white">
-            {unreadCount}
+            {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         )}
       </button>
@@ -129,16 +186,31 @@ export default function NotificationMenu({ notifications }) {
                 </span>
               </div>
 
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={markAllRead}
-                  className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-slate-500 transition hover:text-[#f0440a]"
-                >
-                  <CheckCheck className="h-3.5 w-3.5" />
-                  Mark all read
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {loading && (
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin text-slate-400" />
+                )}
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={markAllRead}
+                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-slate-500 transition hover:text-[#f0440a]"
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" />
+                    Mark all read
+                  </button>
+                )}
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearAllNotifications}
+                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-slate-500 transition hover:text-rose-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Clear all
+                  </button>
+                )}
+              </div>
             </div>
 
             {items.length > 0 ? (
@@ -147,7 +219,7 @@ export default function NotificationMenu({ notifications }) {
                   <li key={item.id}>
                     <button
                       type="button"
-                      onClick={() => markAsRead(item.id)}
+                      onClick={() => markAsRead(item)}
                       className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl p-2.5 text-left transition ${
                         item.read
                           ? "bg-transparent hover:bg-slate-50"
@@ -188,7 +260,9 @@ export default function NotificationMenu({ notifications }) {
               </ul>
             ) : (
               <p className="py-6 text-center text-xs text-slate-500">
-                No new notifications right now.
+                {loading
+                  ? "Loading notifications..."
+                  : "No new notifications right now."}
               </p>
             )}
           </div>
