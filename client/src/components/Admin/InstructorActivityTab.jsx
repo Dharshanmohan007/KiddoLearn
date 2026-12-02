@@ -1,60 +1,74 @@
 import React from "react";
 import {
   CheckCircle2,
-  CreditCard,
+  Clock,
   FileEdit,
   Send,
   ShieldCheck,
+  XCircle,
 } from "lucide-react";
 
-const DEFAULT_ACTIVITIES = [
-  {
-    id: "act-1",
-    icon: Send,
-    title: "Course submitted for review",
-    description: "Submitted new chapter updates and syllabus PDF for admin approval",
-    time: "Today, 10:42 AM",
-  },
-  {
-    id: "act-2",
-    icon: FileEdit,
-    title: "Course content updated",
-    description: "Uploaded Chapter 02 practice worksheet & answer key",
-    time: "Yesterday, 2:15 PM",
-  },
-  {
-    id: "act-3",
-    icon: CreditCard,
-    title: "Payout processed",
-    description: "Monthly instructor earnings settled to verified bank account",
-    time: "2 days ago",
-  },
-  {
-    id: "act-4",
-    icon: ShieldCheck,
-    title: "Profile verification renewed",
-    description: "Identity, phone, and tax details verified by admin team",
-    time: "5 days ago",
-  },
-];
+export default function InstructorActivityTab({ instructor, courses = [] }) {
+  const courseEvents = courses.map((course) => {
+    const isApproved = course.status === "approved";
+    const isRejected = course.status === "rejected";
+    return {
+      id: `course-${course.id}`,
+      icon: isApproved ? CheckCircle2 : isRejected ? XCircle : Send,
+      title: isApproved
+        ? "Course approved for publishing"
+        : isRejected
+          ? "Course rejected during review"
+          : "Course submitted for review",
+      description: `${course.title} (${course.grade} • ${course.price})`,
+      time: course.createdAt
+        ? new Date(course.createdAt).toLocaleString()
+        : "Recently",
+    };
+  });
 
-export default function InstructorActivityTab({ instructor }) {
   const statusEvent =
     instructor?.approvalStatus === "approved" || instructor?.isApproved
       ? {
-          id: "act-status",
-          icon: CheckCircle2,
-          title: "Instructor account approved",
-          description: "Verified to publish courses and receive chapter payouts",
+          id: "act-status-approved",
+          icon: ShieldCheck,
+          title: "Instructor account verified & approved",
+          description: "Approved to publish courses and receive split payouts",
           time: instructor?.createdAt
             ? new Date(instructor.createdAt).toLocaleDateString()
             : "Recently",
         }
-      : null;
+      : instructor?.approvalStatus === "rejected"
+        ? {
+            id: "act-status-rejected",
+            icon: XCircle,
+            title: "Instructor application rejected",
+            description: "Account access restricted by administrator",
+            time: instructor?.createdAt
+              ? new Date(instructor.createdAt).toLocaleDateString()
+              : "Recently",
+          }
+        : {
+            id: "act-status-pending",
+            icon: Clock,
+            title: "Instructor verification pending",
+            description: "Awaiting admin approval to publish courses",
+            time: instructor?.createdAt
+              ? new Date(instructor.createdAt).toLocaleDateString()
+              : "Recently",
+          };
 
-  const activities = statusEvent
-    ? [...DEFAULT_ACTIVITIES, statusEvent]
-    : DEFAULT_ACTIVITIES;
+  const registeredEvent = {
+    id: "act-registered",
+    icon: FileEdit,
+    title: "Instructor account registered",
+    description: `Registered with ${instructor?.email || "verified email"}`,
+    time: instructor?.createdAt
+      ? new Date(instructor.createdAt).toLocaleDateString()
+      : "Recently",
+  };
+
+  const activities = [...courseEvents, statusEvent, registeredEvent];
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
@@ -66,7 +80,7 @@ export default function InstructorActivityTab({ instructor }) {
           Recent account activity
         </h2>
         <p className="mt-1 text-xs text-slate-500">
-          Administrative, publishing and profile events for this instructor
+          Course submissions, moderation updates and profile events for this instructor
         </p>
       </div>
 

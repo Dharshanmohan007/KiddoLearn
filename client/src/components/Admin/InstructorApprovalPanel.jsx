@@ -535,7 +535,10 @@ export const InstructorApprovalPanel = () => {
                         {/* Specialization */}
                         <td className="py-4 px-4">
                           <p className="font-semibold text-slate-700 text-center">
-                            <span className="text-green-700">12</span>/20
+                            <span className="text-green-700">
+                              {inst.approvedCourses ?? 0}
+                            </span>
+                            /{inst.totalCourses ?? 0}
                           </p>
                           <p className="text-slate-400 text-[11px] text-center">
                             <span className="text-emerald-600">Approved</span>

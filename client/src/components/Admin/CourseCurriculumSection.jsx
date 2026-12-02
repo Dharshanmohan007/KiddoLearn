@@ -1,6 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Download,
@@ -8,200 +7,24 @@ import {
   FileText,
   Lock,
   Play,
-  Star,
+  RefreshCw,
 } from "lucide-react";
-
-const SAMPLE_CHAPTERS = [
-  {
-    id: "ch1",
-    number: "01",
-    title: "Introduction & Core Foundations",
-    duration: "32m 30s",
-    price: 199,
-    resources: [
-      {
-        id: "ch1-r1",
-        title: "Chapter 01 Concept Notes",
-        type: "PDF",
-        meta: "1.2 MB",
-        url: "#ch1-notes",
-      },
-      {
-        id: "ch1-r2",
-        title: "Practice Worksheet 01",
-        type: "PDF",
-        meta: "850 KB",
-        url: "#ch1-worksheet",
-      },
-    ],
-    lessons: [
-      {
-        id: "l1",
-        number: "01",
-        title: "Welcome to the Course & Syllabus Roadmap",
-        duration: "04:20",
-        free: true,
-      },
-      {
-        id: "l2",
-        number: "02",
-        title: "Understanding Key Concepts & Visual Models",
-        duration: "12:30",
-        free: false,
-      },
-      {
-        id: "l3",
-        number: "03",
-        title: "Guided Practice Worksheet Walkthrough",
-        duration: "15:40",
-        free: false,
-      },
-    ],
-  },
-  {
-    id: "ch2",
-    number: "02",
-    title: "Concept Building & Problem Solving",
-    duration: "2h 42m",
-    price: 249,
-    resources: [
-      {
-        id: "ch2-r1",
-        title: "Problem Solving Cheat Sheet",
-        type: "PDF",
-        meta: "1.5 MB",
-        url: "#ch2-cheatsheet",
-      },
-      {
-        id: "ch2-r2",
-        title: "Interactive Formula Reference",
-        type: "LINK",
-        meta: "External Link",
-        url: "#ch2-ref",
-      },
-    ],
-    lessons: [
-      {
-        id: "l4",
-        number: "01",
-        title: "Step-by-Step Method Breakdown",
-        duration: "24:10",
-        free: true,
-      },
-      {
-        id: "l5",
-        number: "02",
-        title: "Common Mistakes & Quick Shortcuts",
-        duration: "38:00",
-        free: false,
-      },
-      {
-        id: "l6",
-        number: "03",
-        title: "Interactive Quiz & Doubt Review",
-        duration: "44:50",
-        free: false,
-      },
-    ],
-  },
-  {
-    id: "ch3",
-    number: "03",
-    title: "Applied Exercises & Chapter Tests",
-    duration: "2h 18m",
-    price: 199,
-    resources: [
-      {
-        id: "ch3-r1",
-        title: "Applied Exercise Pack",
-        type: "PDF",
-        meta: "2.1 MB",
-        url: "#ch3-pack",
-      },
-      {
-        id: "ch3-r2",
-        title: "Chapter 03 Practice Sheet",
-        type: "PDF",
-        meta: "1.1 MB",
-        url: "#ch3-sheet",
-      },
-    ],
-    lessons: [
-      {
-        id: "l7",
-        number: "01",
-        title: "Real-World Application Problems",
-        duration: "31:15",
-        free: false,
-      },
-      {
-        id: "l8",
-        number: "02",
-        title: "Timed Practice Set 1",
-        duration: "42:00",
-        free: false,
-      },
-    ],
-  },
-  {
-    id: "ch4",
-    number: "04",
-    title: "Exam Readiness & Final Revision",
-    duration: "2h 35m",
-    price: 179,
-    resources: [
-      {
-        id: "ch4-r1",
-        title: "Final Revision Formula Book",
-        type: "PDF",
-        meta: "1.8 MB",
-        url: "#ch4-revision",
-      },
-      {
-        id: "ch4-r2",
-        title: "Mock Test Answer Key",
-        type: "PDF",
-        meta: "940 KB",
-        url: "#ch4-answers",
-      },
-    ],
-    lessons: [
-      {
-        id: "l9",
-        number: "01",
-        title: "Full-Length Mock Assessment",
-        duration: "50:00",
-        free: false,
-      },
-      {
-        id: "l10",
-        number: "02",
-        title: "Final Summary & Key Formulas",
-        duration: "35:00",
-        free: false,
-      },
-    ],
-  },
-];
-
-
-
-const RATING_BREAKDOWN = [
-  { stars: 5, pct: 88 },
-  { stars: 4, pct: 9 },
-  { stars: 3, pct: 2 },
-  { stars: 2, pct: 1 },
-  { stars: 1, pct: 0 },
-];
 
 export default function CourseCurriculumSection({
   course,
-  chapters = SAMPLE_CHAPTERS,
+  chapters = [],
+  loading = false,
   onPlayLesson,
 }) {
   const [expandedIds, setExpandedIds] = useState(() =>
     chapters[0] ? [chapters[0].id] : []
   );
+
+  useEffect(() => {
+    if (chapters.length > 0 && expandedIds.length === 0) {
+      setExpandedIds([chapters[0].id]);
+    }
+  }, [chapters]);
 
   const allExpanded =
     chapters.length > 0 && expandedIds.length === chapters.length;
@@ -243,7 +66,24 @@ export default function CourseCurriculumSection({
 
         {/* Chapter Accordions */}
         <div className="mt-5 space-y-3">
-          {chapters.map((chapter) => {
+          {loading && chapters.length === 0 ? (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-100 bg-slate-50/50 py-10 text-xs text-slate-400">
+              <RefreshCw className="mb-2 h-5 w-5 animate-spin text-[#f0440a]" />
+              Loading curriculum & lessons...
+            </div>
+          ) : chapters.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center">
+              <p className="text-xs font-semibold text-slate-700">
+                No chapters or videos added yet
+              </p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                {course?.status === "approved"
+                  ? "The instructor can now add chapters and lesson videos."
+                  : "Once an admin approves this course, the instructor can add lessons and videos."}
+              </p>
+            </div>
+          ) : (
+            chapters.map((chapter) => {
             const isOpen = expandedIds.includes(chapter.id);
             return (
               <div
@@ -410,7 +250,8 @@ export default function CourseCurriculumSection({
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </div>
       </section>
 

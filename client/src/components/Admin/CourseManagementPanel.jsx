@@ -13,6 +13,11 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { normalizeCourse } from "../../utils/courseNormalizer";
+import RejectCourseModal from "./RejectCourseModal";
+import StarRating from "../common/StarRating";
+
+const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
 const CUTOUT_FILLET = {
   background:
@@ -144,7 +149,11 @@ export const SAMPLE_COURSES = [
 
 export const CourseManagementPanel = () => {
   const navigate = useNavigate();
-  const [courses, setCourses] = useState(SAMPLE_COURSES);
+  const [courses, setCourses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectLoading, setRejectLoading] = useState(false);
   const [filter, setFilter] = useState("all"); // 'all' | 'pending' | 'approved' | 'rejected'
   const [searchQuery, setSearchQuery] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -155,6 +164,33 @@ export const CourseManagementPanel = () => {
       : "grid",
   );
 
+  const fetchCourses = async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const token = localStorage.getItem("kiddo_key");
+      const res = await fetch(`${API_URL}/courses/admin`, {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Failed to load courses");
+      const normalized = (data.data || []).map(normalizeCourse).filter(Boolean);
+      setCourses(normalized);
+    } catch (err) {
+      toast.error(err.message || "Failed to fetch courses");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCourses();
+  }, []);
+
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
     const onChange = (e) => setViewMode(e.matches ? "table" : "grid");
@@ -163,21 +199,66 @@ export const CourseManagementPanel = () => {
   }, []);
 
   const handleRefresh = () => {
-    setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 450);
+    fetchCourses(true);
   };
 
-  const handleStatusChange = (id, nextStatus) => {
-    setCourses((prev) =>
-      prev.map((course) =>
-        course.id === id ? { ...course, status: nextStatus } : course,
-      ),
-    );
-    if (nextStatus === "approved") {
-      toast.success("Course approved successfully!");
-    } else {
-      toast.warn("Course marked as rejected.");
+  const submitStatusChange = async (id, nextStatus, reason = "") => {
+    const action = nextStatus === "approved" ? "approve" : "reject";
+    setActionLoadingId(id);
+    try {
+      const token = localStorage.getItem("kiddo_key");
+      const res = await fetch(`${API_URL}/courses/${id}/${action}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body:
+          nextStatus === "rejected" ? JSON.stringify({ reason }) : undefined,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || `Failed to ${action} course`);
+
+      setCourses((prev) =>
+        prev.map((course) =>
+          course.id === id
+            ? {
+                ...course,
+                status: nextStatus,
+                rejectionReason: nextStatus === "rejected" ? reason : "",
+              }
+            : course,
+        ),
+      );
+      if (nextStatus === "approved") {
+        toast.success("Course approved successfully!");
+      } else {
+        toast.warn("Course marked as rejected.");
+      }
+      return true;
+    } catch (err) {
+      toast.error(err.message || "Failed to update course status");
+      return false;
+    } finally {
+      setActionLoadingId(null);
     }
+  };
+
+  const handleStatusChange = async (id, nextStatus) => {
+    if (nextStatus === "rejected") {
+      const target = courses.find((c) => c.id === id) || { id, title: "" };
+      setRejectTarget(target);
+      return;
+    }
+    await submitStatusChange(id, nextStatus);
+  };
+
+  const handleConfirmReject = async (reason) => {
+    if (!rejectTarget) return;
+    setRejectLoading(true);
+    const ok = await submitStatusChange(rejectTarget.id, "rejected", reason);
+    setRejectLoading(false);
+    if (ok) setRejectTarget(null);
   };
 
   const statusCounts = {
@@ -309,7 +390,12 @@ export const CourseManagementPanel = () => {
 
         {/* Content: Grid (Landing Courses Card Style) or Table */}
         <div className="flex-1 overflow-auto">
-          {viewMode === "grid" ? (
+          {loading ? (
+            <div className="flex flex-col items-center justify-center py-16 text-sm text-slate-400">
+              <RefreshCw className="mb-2 h-6 w-6 animate-spin text-[#f0440a]" />
+              Loading courses...
+            </div>
+          ) : viewMode === "grid" ? (
             filteredCourses.length === 0 ? (
               <div className="py-12 text-center text-sm text-slate-500">
                 No courses match the selected filter.
@@ -361,14 +447,7 @@ export const CourseManagementPanel = () => {
                             <span className="font-semibold text-slate-900">
                               {course.rating}
                             </span>
-                            <div className="flex items-center gap-0.5">
-                              {[...Array(5)].map((_, i) => (
-                                <Star
-                                  key={i}
-                                  className="h-3 w-3 fill-amber-400 text-amber-400"
-                                />
-                              ))}
-                            </div>
+                            <StarRating rating={course.rating} sizeClass="h-3 w-3" />
                             <span className="text-slate-400 text-xs">
                               ({course.reviews})
                             </span>
@@ -591,12 +670,13 @@ export const CourseManagementPanel = () => {
                             {(!isApproved || isRejected) && (
                               <button
                                 type="button"
+                                disabled={actionLoadingId === course.id}
                                 onClick={() =>
                                   handleStatusChange(course.id, "approved")
                                 }
                                 title="Approve course"
                                 aria-label={`Approve ${course.title}`}
-                                className="inline-flex p-2 cursor-pointer items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-700 transition-colors hover:bg-emerald-500/25"
+                                className="inline-flex p-2 cursor-pointer items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-700 transition-colors hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <Check className="h-4 w-4" />
                               </button>
@@ -605,12 +685,13 @@ export const CourseManagementPanel = () => {
                             {(!isRejected || isApproved) && (
                               <button
                                 type="button"
+                                disabled={actionLoadingId === course.id}
                                 onClick={() =>
                                   handleStatusChange(course.id, "rejected")
                                 }
                                 title="Reject course"
                                 aria-label={`Reject ${course.title}`}
-                                className="inline-flex p-2 cursor-pointer items-center justify-center rounded-2xl bg-red-500/15 text-red-700 transition-colors hover:bg-red-500/25"
+                                className="inline-flex p-2 cursor-pointer items-center justify-center rounded-2xl bg-red-500/15 text-red-700 transition-colors hover:bg-red-500/25 disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 <X className="h-4 w-4" />
                               </button>
@@ -640,6 +721,14 @@ export const CourseManagementPanel = () => {
           )}
         </div>
       </div>
+
+      <RejectCourseModal
+        open={Boolean(rejectTarget)}
+        courseTitle={rejectTarget?.title}
+        loading={rejectLoading}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={handleConfirmReject}
+      />
     </div>
   );
 };

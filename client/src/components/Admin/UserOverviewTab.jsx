@@ -10,6 +10,7 @@ import {
   Mail,
   MapPin,
   Phone,
+  RefreshCw,
   ShieldCheck,
   User,
   XCircle,
@@ -33,6 +34,7 @@ const PROGRESS_METRICS = [
 export default function UserOverviewTab({
   student,
   courses = [],
+  loading = false,
   onViewAllCourses,
   onOpenCourse,
 }) {
@@ -44,9 +46,12 @@ export default function UserOverviewTab({
     "Student";
 
   const interests =
-    Array.isArray(profile.interests) && profile.interests.length > 0
-      ? profile.interests
-      : DEFAULT_INTERESTS;
+    Array.isArray(profile.learningGoals?.favoriteSubjects) &&
+    profile.learningGoals.favoriteSubjects.length > 0
+      ? profile.learningGoals.favoriteSubjects
+      : Array.isArray(profile.interests) && profile.interests.length > 0
+        ? profile.interests
+        : DEFAULT_INTERESTS;
 
   return (
     <div className="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-12">
@@ -87,7 +92,7 @@ export default function UserOverviewTab({
                   Grade Level
                 </p>
                 <p className="truncate text-xs font-bold text-slate-800">
-                  {profile.gradeLevel ? `Std ${profile.gradeLevel}` : "Std 6 – 8"}
+                  {profile.grade || profile.gradeLevel || "Std 6 – 8"}
                 </p>
               </div>
             </div>
@@ -118,6 +123,31 @@ export default function UserOverviewTab({
               </div>
             </div>
           </div>
+
+          {(profile.learningGoals?.primaryGoal ||
+            profile.learningPreferences?.learningStyle ||
+            profile.learningPreferences?.dailyStudyTime) && (
+            <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-600">
+              {profile.learningGoals?.primaryGoal && (
+                <span className="rounded-lg bg-slate-50 px-2.5 py-1 border border-slate-100">
+                  <strong className="text-slate-800">Goal:</strong>{" "}
+                  {profile.learningGoals.primaryGoal}
+                </span>
+              )}
+              {profile.learningPreferences?.learningStyle && (
+                <span className="rounded-lg bg-slate-50 px-2.5 py-1 border border-slate-100">
+                  <strong className="text-slate-800">Style:</strong>{" "}
+                  {profile.learningPreferences.learningStyle}
+                </span>
+              )}
+              {profile.learningPreferences?.dailyStudyTime && (
+                <span className="rounded-lg bg-slate-50 px-2.5 py-1 border border-slate-100">
+                  <strong className="text-slate-800">Study Time:</strong>{" "}
+                  {profile.learningPreferences.dailyStudyTime}
+                </span>
+              )}
+            </div>
+          )}
 
           <div className="mt-5 border-t border-slate-100 pt-4">
             <p className="text-xs font-semibold text-slate-800">
@@ -166,77 +196,88 @@ export default function UserOverviewTab({
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[500px] text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-100 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <th className="pb-2.5 pr-3">Course</th>
-                  <th className="pb-2.5 px-3">Instructor</th>
-                  <th className="pb-2.5 px-3">Progress</th>
-                  <th className="pb-2.5 px-3">Fee</th>
-                  <th className="pb-2.5 pl-3 text-right">Access</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {courses.map((course, idx) => {
-                  const pct = [78, 54, 92][idx % 3];
-                  return (
-                    <tr
-                      key={course.id}
-                      onClick={() => onOpenCourse?.(course)}
-                      className="cursor-pointer transition-colors hover:bg-slate-50/80"
-                    >
-                      <td className="py-3 pr-3">
-                        <div className="flex items-center gap-3">
-                          {course.image ? (
-                            <img
-                              src={course.image}
-                              alt={course.title}
-                              className="h-9 w-12 shrink-0 rounded-lg object-cover"
-                            />
-                          ) : (
-                            <span className="grid h-9 w-12 shrink-0 place-items-center rounded-lg bg-[#f0440a]/10 text-[#f0440a]">
-                              <BookOpen className="h-4 w-4" />
+            {loading ? (
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
+                <RefreshCw className="h-4 w-4 animate-spin text-[#f0440a]" />
+                Loading enrolled courses...
+              </div>
+            ) : courses.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 py-6 text-center text-xs text-slate-500">
+                This student has not enrolled in any courses yet.
+              </div>
+            ) : (
+              <table className="w-full min-w-[500px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <th className="pb-2.5 pr-3">Course</th>
+                    <th className="pb-2.5 px-3">Instructor</th>
+                    <th className="pb-2.5 px-3">Progress</th>
+                    <th className="pb-2.5 px-3">Paid</th>
+                    <th className="pb-2.5 pl-3 text-right">Access</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {courses.map((course) => {
+                    const pct = course.progress ?? 0;
+                    return (
+                      <tr
+                        key={course.id}
+                        onClick={() => onOpenCourse?.(course)}
+                        className="cursor-pointer transition-colors hover:bg-slate-50/80"
+                      >
+                        <td className="py-3 pr-3">
+                          <div className="flex items-center gap-3">
+                            {course.image ? (
+                              <img
+                                src={course.image}
+                                alt={course.title}
+                                className="h-9 w-12 shrink-0 rounded-lg object-cover"
+                              />
+                            ) : (
+                              <span className="grid h-9 w-12 shrink-0 place-items-center rounded-lg bg-[#f0440a]/10 text-[#f0440a]">
+                                <BookOpen className="h-4 w-4" />
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-slate-900">
+                                {course.title}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {course.grade} • {course.duration || "Intro"}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 font-medium text-slate-700">
+                          {course.instructor}
+                        </td>
+                        <td className="px-3">
+                          <div className="flex items-center gap-2">
+                            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-[#f0440a]"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="font-semibold text-slate-700">
+                              {pct}%
                             </span>
-                          )}
-                          <div className="min-w-0">
-                            <p className="truncate font-semibold text-slate-900">
-                              {course.title}
-                            </p>
-                            <p className="text-[11px] text-slate-400">
-                              {course.grade} • {course.duration || "21h"}
-                            </p>
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-3 font-medium text-slate-700">
-                        {course.instructor}
-                      </td>
-                      <td className="px-3">
-                        <div className="flex items-center gap-2">
-                          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
-                            <div
-                              className="h-full rounded-full bg-[#f0440a]"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <span className="font-semibold text-slate-700">
-                            {pct}%
+                        </td>
+                        <td className="px-3 font-semibold text-slate-800">
+                          {course.amountPaid || course.price}
+                        </td>
+                        <td className="pl-3 text-right">
+                          <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                            {course.purchaseType || "Enrolled"}
                           </span>
-                        </div>
-                      </td>
-                      <td className="px-3 font-semibold text-slate-800">
-                        {course.price}
-                      </td>
-                      <td className="pl-3 text-right">
-                        <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
-                          Enrolled
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         </section>
 
@@ -337,7 +378,7 @@ export default function UserOverviewTab({
               <div>
                 <dt className="text-[10px] text-slate-400">City / Location</dt>
                 <dd className="font-semibold text-slate-800">
-                  {profile.city || "Bengaluru, India"}
+                  {profile.address || profile.city || "Bengaluru, India"}
                 </dd>
               </div>
             </div>

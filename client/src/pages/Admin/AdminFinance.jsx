@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import {
   BookOpen,
@@ -10,9 +10,13 @@ import {
   IndianRupee,
   Landmark,
   Layers,
+  RefreshCw,
   Search,
   TrendingUp,
 } from "lucide-react";
+
+const API_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
 const MONTHLY_SPLIT = [
   { month: "Jan", fullCourse: 98, chapter: 44 },
@@ -143,16 +147,94 @@ const TOP_COURSES = [
 ];
 
 export const AdminFinance = () => {
-  const [fromDate, setFromDate] = useState("2026-11-01");
-  const [toDate, setToDate] = useState("2026-12-01");
+  const [fromDate, setFromDate] = useState("2026-01-01");
+  const [toDate, setToDate] = useState("2026-12-31");
   const [ledgerTab, setLedgerTab] = useState("splits");
   const [searchQuery, setSearchQuery] = useState("");
   const [txFilter, setTxFilter] = useState("all");
   const [accountFilter, setAccountFilter] = useState("all");
+  const [transactions, setTransactions] = useState([]);
+  const [loadingTx, setLoadingTx] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    const fetchTransactions = async () => {
+      setLoadingTx(true);
+      try {
+        const token = localStorage.getItem("kiddo_key");
+        const res = await fetch(`${API_URL}/transactions`, {
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        const data = await res.json();
+        if (active && res.ok && data.success) {
+          const mapped = (data.data || []).map((tx) => {
+            const stProfile = tx.student?.profile;
+            const studentName = stProfile
+              ? `${stProfile.firstName || ""} ${stProfile.lastName || ""}`.trim()
+              : tx.student?.email || "Student";
+
+            const instProfile = tx.course?.instructor?.profile;
+            const instructorName = instProfile
+              ? `${instProfile.firstName || ""} ${instProfile.lastName || ""}`.trim()
+              : tx.course?.instructor?.email || "Instructor";
+
+            const itemLabel =
+              tx.itemType === "lesson" && tx.lesson?.heading
+                ? `${tx.course?.heading || "Course"} • ${tx.lesson.heading}`
+                : tx.course?.heading || "Course";
+
+            const rawDate = tx.paidAt || tx.createdAt;
+            return {
+              id: tx.transactionRef || tx._id,
+              transferId: String(tx._id).slice(-8).toUpperCase(),
+              student: studentName,
+              instructor: instructorName,
+              item: itemLabel,
+              type: tx.itemType === "course" ? "Full Course" : "Single Chapter",
+              method: tx.paymentMethod || "Online",
+              total: Number(tx.amount) || 0,
+              splitStatus:
+                tx.status === "success"
+                  ? "settled"
+                  : tx.status === "pending"
+                    ? "in_transit"
+                    : "reversed",
+              date: rawDate ? new Date(rawDate).toLocaleString() : "Recent",
+              createdAt: rawDate
+                ? new Date(rawDate).toISOString().slice(0, 10)
+                : "",
+            };
+          });
+          setTransactions(mapped);
+        }
+      } catch (err) {
+        console.error("Failed to load transactions:", err);
+      } finally {
+        if (active) setLoadingTx(false);
+      }
+    };
+    fetchTransactions();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const kpis = useMemo(() => {
+    const settled = transactions.filter((t) => t.splitStatus === "settled");
+    const transit = transactions.filter((t) => t.splitStatus === "in_transit");
+    const gross = settled.reduce((sum, t) => sum + t.total, 0);
+    const platform = Math.round(gross * 0.2);
+    const instructor = gross - platform;
+    const inTransit = transit.reduce((sum, t) => sum + t.total, 0);
+    return { gross, platform, instructor, inTransit };
+  }, [transactions]);
 
   const dateAndSearchTx = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return SPLIT_TRANSACTIONS.filter((t) => {
+    return transactions.filter((t) => {
       if (fromDate && t.createdAt && t.createdAt < fromDate) return false;
       if (toDate && t.createdAt && t.createdAt > toDate) return false;
       if (!q) return true;
@@ -164,7 +246,7 @@ export const AdminFinance = () => {
         t.item.toLowerCase().includes(q)
       );
     });
-  }, [searchQuery, fromDate, toDate]);
+  }, [transactions, searchQuery, fromDate, toDate]);
 
   const txCounts = useMemo(
     () => ({
@@ -210,6 +292,87 @@ export const AdminFinance = () => {
     return searchAccounts.filter((a) => a.routeStatus === accountFilter);
   }, [searchAccounts, accountFilter]);
 
+  const handleExportCsv = () => {
+    const escapeCell = (val) =>
+      `"${String(val ?? "").replace(/"/g, '""')}"`;
+
+    let headers = [];
+    let rows = [];
+    let filename = "learnix-finance.csv";
+
+    if (ledgerTab === "splits") {
+      headers = [
+        "Order ID",
+        "Transfer ID",
+        "Student",
+        "Item",
+        "Type",
+        "Instructor",
+        "Total Paid (INR)",
+        "Instructor 80% (INR)",
+        "Platform 20% (INR)",
+        "Status",
+        "Date",
+      ];
+      rows = filteredTransactions.map((tx) => {
+        const platform = Math.round(tx.total * 0.2);
+        const instructor = tx.total - platform;
+        return [
+          tx.id,
+          tx.transferId,
+          tx.student,
+          tx.item,
+          tx.type,
+          tx.instructor,
+          tx.total,
+          instructor,
+          platform,
+          tx.splitStatus,
+          tx.date,
+        ];
+      });
+      filename = "learnix-split-transactions.csv";
+    } else {
+      headers = [
+        "Instructor",
+        "Bank",
+        "Route Account ID",
+        "Split Ratio",
+        "Gross Volume (INR)",
+        "Auto-Credited 80% (INR)",
+        "Last Split",
+        "Status",
+      ];
+      rows = filteredAccounts.map((acc) => [
+        acc.instructor,
+        acc.bankMasked,
+        acc.accountId,
+        acc.splitRatio,
+        acc.grossVolume,
+        Math.round(acc.grossVolume * 0.8),
+        acc.lastTransfer,
+        acc.routeStatus,
+      ]);
+      filename = "learnix-linked-accounts.csv";
+    }
+
+    const csvContent = [
+      headers.map(escapeCell).join(","),
+      ...rows.map((r) => r.map(escapeCell).join(",")),
+    ].join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${rows.length} row(s) to ${filename}`);
+  };
+
   return (
     <div className="flex min-w-0 flex-col space-y-4 p-4 sm:p-5 lg:h-full lg:p-6">
       {/* Header Row */}
@@ -245,7 +408,7 @@ export const AdminFinance = () => {
 
           <button
             type="button"
-            onClick={() => toast.info("Split settlement report exported!")}
+            onClick={handleExportCsv}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:border-[#f0440a]/40 hover:text-[#f0440a]"
           >
             <Download className="h-3.5 w-3.5" />
@@ -271,11 +434,11 @@ export const AdminFinance = () => {
             </span>
           </div>
           <p className="headfont mt-1.5 text-xl font-bold tracking-tight">
-            ₹2,48,500
+            ₹{kpis.gross.toLocaleString("en-IN")}
           </p>
           <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#ff7650]">
             <TrendingUp className="h-3 w-3" />
-            +26.8% vs last month
+            Live split payment volume
           </p>
         </div>
 
@@ -290,7 +453,7 @@ export const AdminFinance = () => {
             </span>
           </div>
           <p className="headfont mt-1.5 text-xl font-bold text-slate-900">
-            ₹49,700
+            ₹{kpis.platform.toLocaleString("en-IN")}
           </p>
           <p className="mt-1 text-[11px] font-medium text-emerald-600">
             Auto-routed at checkout
@@ -308,10 +471,10 @@ export const AdminFinance = () => {
             </span>
           </div>
           <p className="headfont mt-1.5 text-xl font-bold text-slate-900">
-            ₹1,98,800
+            ₹{kpis.instructor.toLocaleString("en-IN")}
           </p>
           <p className="mt-1 text-[11px] font-medium text-slate-500">
-            Auto-split to 18 linked accounts
+            Auto-split to linked accounts
           </p>
         </div>
 
@@ -326,7 +489,7 @@ export const AdminFinance = () => {
             </span>
           </div>
           <p className="headfont mt-1.5 text-xl font-bold text-slate-900">
-            ₹12,400
+            ₹{kpis.inTransit.toLocaleString("en-IN")}
           </p>
           <p className="mt-1 text-[11px] font-semibold text-amber-700">
             99.4% auto-split success rate
@@ -461,7 +624,27 @@ export const AdminFinance = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {filteredTransactions.map((tx) => {
+                {loadingTx ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="py-12 text-center text-xs text-slate-400"
+                    >
+                      <RefreshCw className="mx-auto mb-2 h-5 w-5 animate-spin text-[#f0440a]" />
+                      Loading split transactions...
+                    </td>
+                  </tr>
+                ) : filteredTransactions.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="py-12 text-center text-xs text-slate-500"
+                    >
+                      No split transactions match your filters.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredTransactions.map((tx) => {
                   const platformShare = Math.round(tx.total * 0.2);
                   const instructorShare = tx.total - platformShare;
                   const isSettled = tx.splitStatus === "settled";
@@ -523,7 +706,8 @@ export const AdminFinance = () => {
                       </td>
                     </tr>
                   );
-                })}
+                })
+                )}
               </tbody>
             </table>
           </div>

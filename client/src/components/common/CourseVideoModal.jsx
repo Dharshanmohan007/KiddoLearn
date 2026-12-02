@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { Play, X } from "lucide-react";
 
 const SAMPLE_VIDEO_URL =
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
+  "https://www.w3schools.com/html/mov_bbb.mp4";
 
 export default function CourseVideoModal({
   open,
@@ -46,13 +46,25 @@ export default function CourseVideoModal({
       />
 
       {/* Modal Container matching Image 7 in Learnix #0a0605 + #ff5a2a palette */}
-      <div className="relative z-10 w-full max-w-3xl overflow-hidden rounded-2xl border border-white/10 bg-[#0a0605] text-white shadow-2xl">
+      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0a0605] text-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-5 py-3.5 sm:px-6">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#ff5a2a]">Course Preview</p>
+            <p className="truncate text-xs font-medium text-[#ff5a2a]">
+              {currentLesson.id === "intro"
+                ? "Course Preview"
+                : `${course.title}${
+                    currentLesson.chapterNumber
+                      ? ` • Chapter ${currentLesson.chapterNumber}`
+                      : ""
+                  }${
+                    currentLesson.number
+                      ? ` • Lesson ${currentLesson.number}`
+                      : ""
+                  }`}
+            </p>
             <h2 className="mt-0.5 truncate text-base font-bold text-white sm:text-lg">
-              {course.title}
+              {currentLesson.id === "intro" ? course.title : currentLesson.title}
             </h2>
           </div>
 
@@ -67,13 +79,15 @@ export default function CourseVideoModal({
         </div>
 
         {/* Video Player */}
-        <div className="bg-black px-5 pt-4 sm:px-6">
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-[#14100f]">
+        <div className="shrink-0 bg-black px-5 pt-4 sm:px-6">
+          <div className="relative mx-auto aspect-video w-full max-w-[min(100%,calc(44vh*16/9))] overflow-hidden rounded-xl bg-black">
             <video
               key={currentLesson.id}
               src={currentLesson.videoUrl || SAMPLE_VIDEO_URL}
               poster={course.image}
               controls
+              controlsList="nodownload"
+              disablePictureInPicture
               autoPlay
               playsInline
               className="h-full w-full object-cover"
@@ -82,48 +96,55 @@ export default function CourseVideoModal({
         </div>
 
         {/* Sample / Preview Lessons List */}
-        <div className="px-5 py-4 sm:px-6">
-          <p className="text-xs font-semibold uppercase tracking-wider text-white/60">
-            Free Sample Videos
-          </p>
+        {lessons.length > 0 && (
+          <div className="flex min-h-0 flex-1 flex-col px-5 py-4 sm:px-6">
+            <p className="shrink-0 text-xs font-semibold uppercase tracking-wider text-white/60">
+              Preview Videos ({lessons.length})
+            </p>
 
-          <ul className="mt-2.5 max-h-44 space-y-1.5 overflow-y-auto pr-1">
-            {lessons.map((lesson) => {
-              const isSelected = lesson.id === currentLesson.id;
-              return (
-                <li key={lesson.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectLesson?.(lesson)}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition-colors ${
-                      isSelected
-                        ? "bg-[#ff5a2a]/20 text-white ring-1 ring-[#ff5a2a]/50"
-                        : "bg-white/5 text-white/75 hover:bg-white/10 hover:text-white"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${
-                          isSelected
-                            ? "bg-[#ff5a2a] text-white"
-                            : "bg-white/10 text-white/75"
-                        }`}
-                      >
-                        <Play className="h-3 w-3 fill-current" />
+            <ul className="mt-2.5 min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
+              {lessons.map((lesson) => {
+                const isSelected = lesson.id === currentLesson.id;
+                return (
+                  <li key={lesson.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectLesson?.(lesson)}
+                      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition-colors ${
+                        isSelected
+                          ? "bg-[#ff5a2a]/20 text-white ring-1 ring-[#ff5a2a]/50"
+                          : "bg-white/5 text-white/75 hover:bg-white/10 hover:text-white"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${
+                            isSelected
+                              ? "bg-[#ff5a2a] text-white"
+                              : "bg-white/10 text-white/75"
+                          }`}
+                        >
+                          <Play className="h-3 w-3 fill-current" />
+                        </span>
+                        {lesson.chapterNumber && lesson.number && (
+                          <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/80">
+                            Ch {lesson.chapterNumber} • L{lesson.number}
+                          </span>
+                        )}
+                        <span className="truncate font-medium">
+                          {lesson.title}
+                        </span>
                       </span>
-                      <span className="truncate font-medium">
-                        {lesson.title}
+                      <span className="shrink-0 text-[11px] text-white/55">
+                        {lesson.duration}
                       </span>
-                    </span>
-                    <span className="shrink-0 text-[11px] text-white/55">
-                      {lesson.duration}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );

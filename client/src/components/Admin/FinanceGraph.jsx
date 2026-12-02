@@ -26,11 +26,17 @@ function formatInr(val) {
   return `₹${Number(val || 0).toLocaleString("en-IN")}`;
 }
 
-export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
+export default function FinanceGraph({ data }) {
   const uid = useId().replace(/:/g, "");
   const containerRef = useRef(null);
   const [size, setSize] = useState({ width: 400, height: 210 });
   const [activeIdx, setActiveIdx] = useState(null);
+  const [mode, setMode] = useState("live");
+
+  const chartData =
+    mode === "live" && Array.isArray(data) && data.length > 0
+      ? data
+      : DEFAULT_REVENUE;
 
   useEffect(() => {
     const el = containerRef.current;
@@ -47,8 +53,8 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
     return () => ro.disconnect();
   }, []);
 
-  const latest = data[data.length - 1] || { revenue: 0 };
-  const prev = data[data.length - 2] || latest;
+  const latest = chartData[chartData.length - 1] || { revenue: 0 };
+  const prev = chartData[chartData.length - 2] || latest;
   const deltaPct = prev.revenue
     ? ((latest.revenue - prev.revenue) / prev.revenue) * 100
     : 0;
@@ -58,9 +64,12 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
   const chartH = Math.max(80, size.height - pad.top - pad.bottom);
 
   const maxVal = useMemo(() => {
-    const raw = Math.max(50000, ...data.map((d) => d.revenue || 0));
+    const raw = Math.max(100, ...chartData.map((d) => d.revenue || 0));
+    if (raw <= 1000) return Math.ceil(raw / 200) * 200;
+    if (raw <= 10000) return Math.ceil(raw / 2000) * 2000;
+    if (raw <= 100000) return Math.ceil(raw / 20000) * 20000;
     return Math.ceil(raw / 50000) * 50000;
-  }, [data]);
+  }, [chartData]);
 
   const yTicks = useMemo(() => {
     const step = maxVal / 4;
@@ -68,10 +77,10 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
   }, [maxVal]);
 
   const bars = useMemo(() => {
-    const count = Math.max(1, data.length);
+    const count = Math.max(1, chartData.length);
     const slotW = chartW / count;
     const barW = Math.min(54, Math.max(24, slotW * 0.68));
-    return data.map((d, i) => {
+    return chartData.map((d, i) => {
       const h = Math.max(4, (d.revenue / maxVal) * chartH);
       const x = pad.left + i * slotW + (slotW - barW) / 2;
       const y = pad.top + chartH - h;
@@ -88,7 +97,7 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
         path: getSpirePath(x, y, barW, h),
       };
     });
-  }, [data, chartW, chartH, maxVal, pad.left, pad.top]);
+  }, [chartData, chartW, chartH, maxVal, pad.left, pad.top]);
 
   const activeBar = activeIdx !== null ? bars[activeIdx] : null;
 
@@ -115,9 +124,28 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
           </div>
         </div>
 
-        <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-[#f0440a]">
-          {data[0]?.month} – {latest.month}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[10px] font-semibold">
+            {["live", "sample"].map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => setMode(opt)}
+                className={`cursor-pointer rounded-md px-2 py-1 capitalize transition ${
+                  mode === opt
+                    ? "bg-white text-[#f0440a] shadow-2xs"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+
+          <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-[#f0440a]">
+            {chartData[0]?.month} – {latest.month}
+          </span>
+        </div>
       </div>
 
       {/* Custom Shape Spire Bar Chart */}
@@ -156,7 +184,11 @@ export default function FinanceGraph({ data = DEFAULT_REVENUE }) {
             const shortLabel =
               tick === 0
                 ? "₹0"
-                : `₹${(tick / 100000).toFixed(tick % 100000 === 0 ? 0 : 1)}L`;
+                : tick >= 100000
+                  ? `₹${(tick / 100000).toFixed(tick % 100000 === 0 ? 0 : 1)}L`
+                  : tick >= 1000
+                    ? `₹${(tick / 1000).toFixed(tick % 1000 === 0 ? 0 : 1)}K`
+                    : `₹${Math.round(tick)}`;
             return (
               <g key={tick}>
                 <line

@@ -32,11 +32,17 @@ function buildSmoothPath(points) {
   return d;
 }
 
-export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
+export const UserInstructorAreaGraph = ({ data }) => {
   const uid = useId().replace(/:/g, "");
   const containerRef = useRef(null);
   const [size, setSize] = useState({ width: 560, height: 210 });
   const [hoverIdx, setHoverIdx] = useState(null);
+  const [mode, setMode] = useState("live");
+
+  const chartData =
+    mode === "live" && Array.isArray(data) && data.length > 0
+      ? data
+      : DEFAULT_DATA;
 
   useEffect(() => {
     const el = containerRef.current;
@@ -53,8 +59,23 @@ export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
     return () => ro.disconnect();
   }, []);
 
-  const latest = data[data.length - 1] || { students: 0, instructors: 0 };
-  const prevMonth = data[data.length - 3] || latest;
+  const latest = chartData[chartData.length - 1] || { students: 0, instructors: 0 };
+  const prevMonth = chartData[chartData.length - 2] || latest;
+  const isLiveMode = mode === "live" && Array.isArray(data) && data.length > 0;
+  const totalStudents = useMemo(
+    () =>
+      isLiveMode
+        ? chartData.reduce((sum, d) => sum + (d.students || 0), 0)
+        : latest.students,
+    [chartData, isLiveMode, latest.students]
+  );
+  const totalInstructors = useMemo(
+    () =>
+      isLiveMode
+        ? chartData.reduce((sum, d) => sum + (d.instructors || 0), 0)
+        : latest.instructors,
+    [chartData, isLiveMode, latest.instructors]
+  );
   const deltaPct = prevMonth.students
     ? ((latest.students - prevMonth.students) / prevMonth.students) * 100
     : 0;
@@ -65,11 +86,14 @@ export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
 
   const maxVal = useMemo(() => {
     const raw = Math.max(
-      100,
-      ...data.map((d) => Math.max(d.students || 0, d.instructors || 0))
+      4,
+      ...chartData.map((d) => Math.max(d.students || 0, d.instructors || 0))
     );
+    if (raw <= 10) return Math.ceil(raw / 4) * 4;
+    if (raw <= 40) return Math.ceil(raw / 10) * 10;
+    if (raw <= 100) return Math.ceil(raw / 20) * 20;
     return Math.ceil(raw / 100) * 100;
-  }, [data]);
+  }, [chartData]);
 
   const yTicks = useMemo(() => {
     const step = maxVal / 4;
@@ -84,13 +108,13 @@ export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
     instructorLine,
     instructorArea,
   } = useMemo(() => {
-    const count = Math.max(1, data.length - 1);
-    const sPts = data.map((d, i) => ({
+    const count = Math.max(1, chartData.length - 1);
+    const sPts = chartData.map((d, i) => ({
       x: pad.left + (i / count) * chartW,
       y: pad.top + chartH - (d.students / maxVal) * chartH,
       item: d,
     }));
-    const iPts = data.map((d, i) => ({
+    const iPts = chartData.map((d, i) => ({
       x: pad.left + (i / count) * chartW,
       y: pad.top + chartH - (d.instructors / maxVal) * chartH,
       item: d,
@@ -114,7 +138,7 @@ export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
       instructorLine: iLine,
       instructorArea: iArea,
     };
-  }, [data, chartW, chartH, maxVal, pad.left, pad.top]);
+  }, [chartData, chartW, chartH, maxVal, pad.left, pad.top]);
 
   const monthLabels = useMemo(() => {
     const seen = new Set();
@@ -156,7 +180,7 @@ export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
           </span>
           <div className=" hidden lg:flex flex-wrap items-baseline gap-2">
             <span className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              {latest.students}
+              {totalStudents}
             </span>
             <span className=" text-xs font-semibold text-[#f0440a] sm:text-sm">
               {deltaPct >= 0 ? "+" : ""}
@@ -165,8 +189,26 @@ export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
           </div>
         </div>
 
-        {/* Legend */}
-        <div className="hidden lg:flex flex-col items-end gap-1 pt-0.5">
+        {/* Legend & Live/Sample Toggle */}
+        <div className="flex items-start gap-3">
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[10px] font-semibold">
+            {["live", "sample"].map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => setMode(opt)}
+                className={`cursor-pointer rounded-md px-2 py-1 capitalize transition ${
+                  mode === opt
+                    ? "bg-white text-[#f0440a] shadow-2xs"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+
+          <div className="hidden lg:flex flex-col items-end gap-1 pt-0.5">
           <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
             <svg
               className="text-[#f0440a]"
@@ -184,7 +226,7 @@ export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
                 strokeWidth="2.2"
               />
             </svg>
-            <span>Students ({latest.students})</span>
+            <span>Students ({totalStudents})</span>
           </div>
           <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
             <svg
@@ -203,7 +245,8 @@ export const UserInstructorAreaGraph = ({ data = DEFAULT_DATA }) => {
                 strokeWidth="2.2"
               />
             </svg>
-            <span>Instructors ({latest.instructors})</span>
+            <span>Instructors ({totalInstructors})</span>
+          </div>
           </div>
         </div>
       </div>

@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  Award,
   BookOpen,
   CheckCircle2,
   LogIn,
@@ -8,9 +7,23 @@ import {
   UserCheck,
 } from "lucide-react";
 
-export default function UserActivityTab({ student, courses = [] }) {
-  const firstCourse = courses[0];
-  const secondCourse = courses[1];
+export default function UserActivityTab({ student, transactions = [] }) {
+  const txActivities = transactions.map((tx) => {
+    const isCourse = tx.itemType === "course";
+    const courseName = tx.course?.heading || "Course";
+    const lessonName = tx.lesson?.heading || "Chapter";
+    return {
+      id: `tx-${tx._id}`,
+      icon: isCourse ? ShoppingBag : BookOpen,
+      title: isCourse ? "Purchased full course" : "Unlocked single chapter",
+      description: isCourse
+        ? `${courseName} • Paid ₹${tx.amount} (${tx.paymentMethod || "Online"})`
+        : `${lessonName} (${courseName}) • Paid ₹${tx.amount} (${tx.paymentMethod || "Online"})`,
+      time: tx.paidAt
+        ? new Date(tx.paidAt).toLocaleString()
+        : new Date(tx.createdAt).toLocaleString(),
+    };
+  });
 
   const activities = [
     {
@@ -18,37 +31,13 @@ export default function UserActivityTab({ student, courses = [] }) {
       icon: LogIn,
       title: "Last logged in",
       description: student?.lastLogin
-        ? "Signed in to Learnix student portal from web browser"
-        : "Recent session active on Learnix student portal",
+        ? "Signed in to Learnix student portal"
+        : "No login recorded yet",
       time: student?.lastLogin
         ? new Date(student.lastLogin).toLocaleString()
-        : "Today, 09:15 AM",
+        : "—",
     },
-    {
-      id: "u-act-buy-1",
-      icon: ShoppingBag,
-      title: "Purchased full course",
-      description: firstCourse
-        ? `${firstCourse.title} • Paid ${firstCourse.price}`
-        : "Foundational Maths & Mental Arithmetic • Paid ₹499",
-      time: "2 days ago",
-    },
-    {
-      id: "u-act-buy-2",
-      icon: BookOpen,
-      title: "Unlocked single chapter",
-      description: secondCourse
-        ? `Chapter 01 & 02 of ${secondCourse.title} • Paid ₹199`
-        : "Chapter 01 of Science Explorers • Paid ₹199",
-      time: "5 days ago",
-    },
-    {
-      id: "u-act-quiz",
-      icon: Award,
-      title: "Completed chapter assessment",
-      description: "Scored 92% in Chapter 01 Practice Quiz & earned completion badge",
-      time: "1 week ago",
-    },
+    ...txActivities,
     {
       id: "u-act-joined",
       icon: student?.isActive !== false ? UserCheck : CheckCircle2,
@@ -70,7 +59,7 @@ export default function UserActivityTab({ student, courses = [] }) {
           Recent account & purchase activity
         </h2>
         <p className="mt-1 text-xs text-slate-500">
-          Course purchases, chapter unlocks, login sessions and learning milestones
+          Course purchases, chapter unlocks, login sessions and account milestones
         </p>
       </div>
 
