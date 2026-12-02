@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -11,10 +11,13 @@ import {
   User,
   XCircle,
 } from "lucide-react";
-import { SAMPLE_COURSES } from "./CourseManagementPanel";
+import { normalizeCourse } from "../../utils/courseNormalizer";
 import UserOverviewTab from "./UserOverviewTab";
 import UserCoursesTab from "./UserCoursesTab";
 import UserActivityTab from "./UserActivityTab";
+
+const API_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
 const CUT_BOX =
   "[clip-path:polygon(8%_0,100%_0,100%_74%,92%_100%,0_100%,0_26%)]";
@@ -28,6 +31,9 @@ export default function UserDetailsCard({
 }) {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("profile");
+  const [enrolledCourses, setEnrolledCourses] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [learningLoading, setLearningLoading] = useState(false);
 
   const profile = student?.profile || {};
   const isAllowed = student?.isActive !== false;
@@ -36,12 +42,77 @@ export default function UserDetailsCard({
     student?.name ||
     "Student Profile";
 
-  const enrolledCourses = useMemo(() => {
-    if (Array.isArray(student?.enrolledCourses) && student.enrolledCourses.length > 0) {
-      return student.enrolledCourses;
+  useEffect(() => {
+    const studentId = student?.id || student?._id;
+    if (!studentId) {
+      setEnrolledCourses([]);
+      setTransactions([]);
+      return;
     }
-    return SAMPLE_COURSES.slice(0, 3);
-  }, [student]);
+
+    let active = true;
+    const fetchStudentLearning = async () => {
+      setLearningLoading(true);
+      try {
+        const token = localStorage.getItem("kiddo_key");
+        const res = await fetch(
+          `${API_URL}/admin/students/${encodeURIComponent(studentId)}/learning`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+        const data = await res.json();
+        if (active && res.ok && data.success && data.data) {
+          const txList = data.data.transactions || [];
+          const enrList = data.data.enrollments || [];
+
+          const mappedCourses = enrList
+            .filter((e) => e.course)
+            .map((enr) => {
+              const norm = normalizeCourse(enr.course);
+              const matchingTxs = txList.filter(
+                (t) =>
+                  t.status === "success" &&
+                  String(t.course?._id || t.course) === String(norm.id)
+              );
+              const totalPaid = matchingTxs.reduce(
+                (sum, t) => sum + (Number(t.amount) || 0),
+                0
+              );
+              return {
+                ...norm,
+                progress: enr.progressPercentage ?? 0,
+                completedVideosCount: enr.completedVideosCount ?? 0,
+                totalVideosCount: enr.totalVideosCount ?? 0,
+                purchaseType:
+                  enr.accessType === "full"
+                    ? "Full Course"
+                    : `${enr.unlockedLessons?.length || 1} Chapter(s)`,
+                amountPaid:
+                  totalPaid > 0
+                    ? `₹${totalPaid.toLocaleString("en-IN")}`
+                    : norm.price,
+              };
+            });
+
+          setEnrolledCourses(mappedCourses);
+          setTransactions(txList);
+        }
+      } catch (err) {
+        console.error("Failed to fetch student learning data:", err);
+      } finally {
+        if (active) setLearningLoading(false);
+      }
+    };
+
+    fetchStudentLearning();
+    return () => {
+      active = false;
+    };
+  }, [student?.id, student?._id]);
 
   if (loading) {
     return (
@@ -255,6 +326,7 @@ export default function UserDetailsCard({
         <UserOverviewTab
           student={student}
           courses={enrolledCourses}
+          loading={learningLoading}
           onViewAllCourses={() => setActiveTab("courses")}
           onOpenCourse={handleOpenCourse}
         />
@@ -263,12 +335,17 @@ export default function UserDetailsCard({
       {activeTab === "courses" && (
         <UserCoursesTab
           courses={enrolledCourses}
+          loading={learningLoading}
           onOpenCourse={handleOpenCourse}
         />
       )}
 
       {activeTab === "activity" && (
-        <UserActivityTab student={student} courses={enrolledCourses} />
+        <UserActivityTab
+          student={student}
+          courses={enrolledCourses}
+          transactions={transactions}
+        />
       )}
     </div>
   );

@@ -104,12 +104,18 @@ export function normalizeCourse(doc) {
         ? formatDurationSeconds(doc.totalDuration)
         : doc.duration || "Intro Preview",
     lecturesCount: doc.lecturesCount ?? 0,
-    // Static placeholders until separate Rating & Enrollment schemas are integrated
+    // Rating & Reviews remain static until separate Feedback schema is integrated
     rating: "4.8",
     reviewsCount: 1240,
     reviews: "1,240",
-    enrollments: 640,
-    enrolled: 640,
+    enrollments:
+      typeof doc.enrolledCount === "number"
+        ? doc.enrolledCount
+        : (doc.enrollments ?? 0),
+    enrolled:
+      typeof doc.enrolledCount === "number"
+        ? doc.enrolledCount
+        : (doc.enrolled ?? 0),
     languages: Array.isArray(doc.languages) ? doc.languages : [],
     whatYouWillLearn: Array.isArray(doc.whatYouWillLearn)
       ? doc.whatYouWillLearn

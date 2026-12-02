@@ -310,7 +310,10 @@ export default function InstructorDetailsCard({
       )}
 
       {activeTab === "activity" && (
-        <InstructorActivityTab instructor={instructor} />
+        <InstructorActivityTab
+          instructor={instructor}
+          courses={instructorCourses}
+        />
       )}
     </div>
   );

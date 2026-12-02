@@ -1,9 +1,9 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Search } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import ThemeToggle from "../common/ThemeToggle";
 import NotificationMenu from "../common/NotificationMenu";
+import AdminGlobalSearch from "./AdminGlobalSearch";
 
 export const AdminNavbar = ({ searchQuery = "", onSearchChange }) => {
   const { user } = useAuth();
@@ -32,23 +32,9 @@ export const AdminNavbar = ({ searchQuery = "", onSearchChange }) => {
           </span>
         </Link>
 
-        {/* Right: Search + Dark/Light Toggle + Notification + Profile Menu */}
+        {/* Right: Global Search + Dark/Light Toggle + Notification + Profile Menu */}
         <div className="flex items-center gap-2 sm:gap-3">
-          {/* Search pill */}
-          <div className="relative hidden sm:block">
-            <Search
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange?.(e.target.value)}
-              placeholder="Search..."
-              aria-label="Search admin dashboard"
-              className="h-10 w-44 rounded-full border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#f0440a] focus:outline-none md:w-64 lg:w-80"
-            />
-          </div>
+          <AdminGlobalSearch />
 
           {/* Dark / Light theme toggle near notification */}
           {/* <ThemeToggle /> */}
