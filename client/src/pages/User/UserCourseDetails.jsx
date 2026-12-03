@@ -29,9 +29,12 @@ import {
   toggleLessonWatched,
   toggleSavedCourseId,
 } from "../../services/learningService";
+import { useAuth } from "../../context/AuthContext";
+import { recordSplitTransaction } from "../../services/financeService";
 import { normalizeCourseChapters } from "../../utils/courseDetailsHelpers";
 
 export const UserCourseDetails = () => {
+  const { user } = useAuth();
   const { courseId } = useParams();
   const location = useLocation();
   const [searchQuery, setSearchQuery] = useState("");
@@ -187,6 +190,13 @@ export const UserCourseDetails = () => {
     if (!course || !chapter) return;
     const updatedChapters = purchaseCourseChapter(course.id, chapter.id);
     setPurchasedChapterIds(updatedChapters);
+    recordSplitTransaction({
+      course,
+      chapter,
+      student: user,
+      amount: Number(chapter?.price ?? 199),
+      purchaseType: "single_chapter",
+    });
     setUnlockModalState(null);
     toast.success(
       `Unlocked "${chapter.title}"! You can now watch all lessons in this chapter.`
@@ -203,6 +213,12 @@ export const UserCourseDetails = () => {
     if (!course) return;
     const next = enrollInCourse(course.id);
     setEnrolledIds(next);
+    recordSplitTransaction({
+      course,
+      student: user,
+      amount: courseFee,
+      purchaseType: "full_course",
+    });
     setUnlockModalState(null);
     toast.success(
       `Purchased & enrolled in "${course.title}"! Added to My Learning.`

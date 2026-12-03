@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
 import WelcomeCard from "../../components/Admin/WelcomeCard";
 import CourseStatus from "../../components/Admin/CourseStatus";
@@ -14,6 +15,7 @@ import {
 } from "../../services/instructorCourseService";
 
 export const InstructorDashboard = () => {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -97,7 +99,10 @@ export const InstructorDashboard = () => {
 
         {/* Row 1, Card 2 (Center): 2x2 Interlocking Stack Cards */}
         <section className="h-full min-h-[200px] lg:col-span-5 lg:min-h-0">
-          <StackCards />
+          <StackCards
+            onTotalProfitClick={() => navigate("/instructor/finance")}
+            onConversionRateClick={() => navigate("/instructor/courses")}
+          />
         </section>
 
         {/* Row 1, Card 3: Reused Admin CourseStatus */}

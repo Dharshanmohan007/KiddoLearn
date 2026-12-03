@@ -6,6 +6,7 @@ import {
   LayoutGrid,
   UserRound,
   Video,
+  Wallet,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import PortalSidebar from "../common/PortalSidebar";
@@ -38,6 +39,13 @@ const NAV_ITEMS = [
     to: "/instructor/manage?tab=upload",
     matchPaths: [],
     icon: Video,
+  },
+  {
+    id: "finance",
+    label: "Finance",
+    to: "/instructor/finance",
+    matchPaths: ["/instructor/finance"],
+    icon: Wallet,
   },
   {
     id: "profile",
