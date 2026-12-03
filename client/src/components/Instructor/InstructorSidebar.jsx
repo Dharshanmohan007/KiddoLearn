@@ -1,11 +1,9 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   Briefcase,
-  FolderKanban,
   Home,
   LayoutGrid,
-  UserRound,
-  Video,
+  Users,
   Wallet,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -27,18 +25,11 @@ const NAV_ITEMS = [
     icon: LayoutGrid,
   },
   {
-    id: "manage",
-    label: "Manage Courses",
-    to: "/instructor/manage",
-    matchPaths: ["/instructor/manage"],
-    icon: FolderKanban,
-  },
-  {
-    id: "upload",
-    label: "Upload Video",
-    to: "/instructor/manage?tab=upload",
-    matchPaths: [],
-    icon: Video,
+    id: "students",
+    label: "Students",
+    to: "/instructor/students",
+    matchPaths: ["/instructor/students"],
+    icon: Users,
   },
   {
     id: "finance",
@@ -46,13 +37,6 @@ const NAV_ITEMS = [
     to: "/instructor/finance",
     matchPaths: ["/instructor/finance"],
     icon: Wallet,
-  },
-  {
-    id: "profile",
-    label: "Profile",
-    to: "/instructor/profile",
-    matchPaths: ["/instructor/profile"],
-    icon: UserRound,
   },
 ];
 
@@ -67,18 +51,6 @@ export const InstructorSidebar = () => {
   };
 
   const isItemActive = (item) => {
-    if (item.id === "upload") {
-      return (
-        location.pathname === "/instructor/manage" &&
-        new URLSearchParams(location.search).get("tab") === "upload"
-      );
-    }
-    if (item.id === "manage") {
-      return (
-        location.pathname === "/instructor/manage" &&
-        new URLSearchParams(location.search).get("tab") !== "upload"
-      );
-    }
     if (item.id === "courses") {
       return location.pathname.startsWith("/instructor/courses");
     }

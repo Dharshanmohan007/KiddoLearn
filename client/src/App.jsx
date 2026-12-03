@@ -14,6 +14,7 @@ import InstructorCourses from "./pages/Instructor/InstructorCourses";
 import InstructorCourseDetails from "./pages/Instructor/InstructorCourseDetails";
 import InstructorManageCourses from "./pages/Instructor/InstructorManageCourses";
 import InstructorOnboarding from "./pages/Instructor/InstructorOnboarding";
+import InstructorStudents from "./pages/Instructor/InstructorStudents";
 import InstructorFinance from "./pages/Instructor/InstructorFinance";
 import InstructorProfile from "./pages/Instructor/InstructorProfile";
 import AdminDashboard from "./pages/Admin/AdminDashboard";
@@ -144,6 +145,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["instructor"]}>
               <InstructorCourseDetails />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor/students"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorStudents />
             </ProtectedRoute>
           }
         />

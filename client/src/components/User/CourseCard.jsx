@@ -6,6 +6,13 @@ const CUTOUT_FILLET = {
     "radial-gradient(circle 18px at 0 0, transparent 17.5px, var(--app-surface, #ffffff) 18px)",
 };
 
+const APPROVAL_BADGE_STYLES = {
+  approved: "bg-emerald-100/95 text-emerald-700",
+  pending: "bg-amber-100/95 text-amber-800",
+  rejected: "bg-red-100/95 text-red-700",
+  draft: "bg-slate-200/95 text-slate-700",
+};
+
 const formatEnrolledCount = (count) => {
   if (typeof count !== "number") return "0";
   if (count >= 1000) {
@@ -20,6 +27,7 @@ export const CourseCard = ({
   onToggleSave,
   onExplore,
   learningInfo = null,
+  showApprovalStatus = false,
 }) => {
   const circleId = useId();
   const [imgError, setImgError] = useState(false);
@@ -47,6 +55,12 @@ export const CourseCard = ({
 
   const progress = learningInfo?.progress;
   const isPurchased = Boolean(learningInfo?.isPurchased);
+  const rawStatus = String(course?.status || "approved").toLowerCase();
+  const normalizedApprovalStatus =
+    rawStatus === "published" ? "approved" : rawStatus;
+  const approvalBadgeClass =
+    APPROVAL_BADGE_STYLES[normalizedApprovalStatus] ||
+    APPROVAL_BADGE_STYLES.approved;
 
   return (
     <article
@@ -95,7 +109,7 @@ export const CourseCard = ({
             </div>
           )}
 
-          {/* Top-right Access Status Pill (My Learning) OR Save Button (Catalog) */}
+          {/* Top-right Access Status Pill (My Learning) OR Approval Status Tag (Instructor) OR Save Button (Catalog) */}
           {learningInfo ? (
             <span
               className={`absolute right-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow-xs backdrop-blur-xs ${
@@ -105,6 +119,12 @@ export const CourseCard = ({
               }`}
             >
               {learningInfo.accessLabel || (isPurchased ? "Full Course" : "Watched")}
+            </span>
+          ) : showApprovalStatus ? (
+            <span
+              className={`absolute right-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow-xs backdrop-blur-xs ${approvalBadgeClass}`}
+            >
+              {normalizedApprovalStatus}
             </span>
           ) : (
             onToggleSave && (

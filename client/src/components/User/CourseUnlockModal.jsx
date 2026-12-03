@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { Check, ChevronRight, Clock, Lock, X } from "lucide-react";
 
 /**
- * Blurred purchase/unlock modal matching the Image 2 layout in KiddoLearn's theme.
+ * Right-side off-canvas purchase drawer in KiddoLearn's theme.
  * Supports unlocking either an individual chapter or the complete course.
  */
 export default function CourseUnlockModal({
@@ -20,11 +20,18 @@ export default function CourseUnlockModal({
 }) {
   useEffect(() => {
     if (!open) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     const handleKeyDown = (e) => {
       if (e.key === "Escape") onClose?.();
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open || !course) return null;
@@ -47,18 +54,18 @@ export default function CourseUnlockModal({
     "all guided lessons";
 
   const checklistItems = isChapterMode
-    ? chapterLessons.slice(0, 6).map((item) => ({
+    ? chapterLessons.slice(0, 8).map((item) => ({
         id: item.id,
         label: item.title,
       }))
-    : chapters.slice(0, 6).map((ch) => ({
+    : chapters.slice(0, 8).map((ch) => ({
         id: ch.id,
         label: `Ch ${ch.number}: ${ch.title}`,
       }));
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label={
@@ -68,12 +75,13 @@ export default function CourseUnlockModal({
       }
       onClick={onClose}
     >
-      <div
+      {/* Right-side Off-Canvas Drawer */}
+      <aside
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+        className="flex h-full w-full max-w-[440px] flex-col border-l border-slate-200 bg-white shadow-2xl"
       >
-        {/* Top Cover Image + Center Lock Badge + Close Button */}
-        <div className="relative h-48 w-full bg-[#0a0605] sm:h-52">
+        {/* Top Cover Image Banner */}
+        <div className="relative h-44 w-full shrink-0 bg-[#0a0605] sm:h-48">
           {course.image && (
             <img
               src={course.image}
@@ -81,26 +89,26 @@ export default function CourseUnlockModal({
               className="h-full w-full object-cover"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0a0605]/55 via-[#0a0605]/20 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0a0605]/65 via-[#0a0605]/25 to-transparent" />
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close purchase popup"
-            className="absolute right-3.5 top-3.5 z-10 grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-white text-slate-900 shadow-lg transition hover:bg-slate-100"
+            aria-label="Close purchase drawer"
+            className="absolute right-4 top-4 z-10 grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-white text-slate-900 shadow-lg transition hover:bg-slate-100"
           >
             <X className="h-4 w-4" />
           </button>
 
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="grid h-14 w-14 place-items-center rounded-full bg-white text-[#f0440a] shadow-xl ring-4 ring-white/30">
-              <Lock className="h-6 w-6" />
+            <span className="grid h-13 w-13 place-items-center rounded-full bg-white text-[#f0440a] shadow-xl ring-4 ring-white/30">
+              <Lock className="h-5 w-5" />
             </span>
           </div>
         </div>
 
-        {/* Popup Details & Action Controls */}
-        <div className="space-y-4 p-5 sm:p-6">
+        {/* Scrollable Content Details */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5 sm:px-6">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#f0440a]">
               {isChapterMode
@@ -146,9 +154,12 @@ export default function CourseUnlockModal({
             </p>
           </div>
 
-          {/* Checklist of Lessons / Chapters */}
+          {/* Checklist of Included Lessons / Chapters */}
           {checklistItems.length > 0 && (
-            <div className="rounded-2xl border border-[#f0440a]/15 bg-[#fff6f2] p-3.5 sm:p-4">
+            <div className="rounded-2xl border border-indigo-200/70 bg-indigo-50/80 p-3.5 sm:p-4">
+              <p className="mb-2.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[#f0440a]">
+                {isChapterMode ? "Included in this chapter" : "What is included"}
+              </p>
               <ul className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
                 {checklistItems.map((item) => (
                   <li
@@ -162,9 +173,11 @@ export default function CourseUnlockModal({
               </ul>
             </div>
           )}
+        </div>
 
-          {/* Price Row */}
-          <div className="flex items-center justify-between border-t border-slate-100 pt-4">
+        {/* Sticky Bottom Price & Action Controls */}
+        <div className="shrink-0 space-y-3 border-t border-slate-100 bg-white px-5 py-4 sm:px-6">
+          <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">
               {isChapterMode
                 ? "Complete chapter access"
@@ -182,8 +195,7 @@ export default function CourseUnlockModal({
             </div>
           </div>
 
-          {/* Stacked Pill CTA Buttons matching Reference Image 2 */}
-          <div className="space-y-2.5 pt-1">
+          <div className="space-y-2.5">
             <button
               type="button"
               onClick={() => {
@@ -207,7 +219,7 @@ export default function CourseUnlockModal({
               <button
                 type="button"
                 onClick={() => onPurchaseCourse?.()}
-                className="w-full cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-900 transition hover:border-[#f0440a]/40 hover:bg-[#fff6f2] hover:text-[#f0440a]"
+                className="w-full cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-900 transition hover:border-[#f0440a]/40 hover:bg-indigo-50 hover:text-[#f0440a]"
               >
                 Unlock Complete Course for ₹{courseFee}
               </button>
@@ -222,7 +234,7 @@ export default function CourseUnlockModal({
             )}
           </div>
         </div>
-      </div>
+      </aside>
     </div>
   );
 }

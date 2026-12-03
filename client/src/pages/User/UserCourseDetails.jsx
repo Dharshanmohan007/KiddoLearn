@@ -7,6 +7,7 @@ import Breadcrumbs from "../../components/common/Breadcrumbs";
 import UnpurchasedCourseDetailsView from "../../components/User/UnpurchasedCourseDetailsView";
 import PurchasedCourseDetailsView from "../../components/User/PurchasedCourseDetailsView";
 import CourseUnlockModal from "../../components/User/CourseUnlockModal";
+import SucessPopup from "../../components/common/SucessPopup";
 import { getCourseById } from "../../data/coursesData";
 import {
   getInstructorCourseById,
@@ -49,6 +50,7 @@ export const UserCourseDetails = () => {
   );
   const [isHeroPlaying, setIsHeroPlaying] = useState(false);
   const [unlockModalState, setUnlockModalState] = useState(null);
+  const [purchaseSuccess, setPurchaseSuccess] = useState(null);
 
   const course =
     getCourseById(courseId) ||
@@ -197,16 +199,19 @@ export const UserCourseDetails = () => {
       amount: Number(chapter?.price ?? 199),
       purchaseType: "single_chapter",
     });
-    setUnlockModalState(null);
-    toast.success(
-      `Unlocked "${chapter.title}"! You can now watch all lessons in this chapter.`
-    );
     const targetLesson =
       unlockModalState?.lesson || chapter.lessons?.[0] || null;
+    setUnlockModalState(null);
     if (targetLesson) {
-      setIsHeroPlaying(true);
-      handleSelectLesson(targetLesson, true);
+      handleSelectLesson(targetLesson, false);
     }
+    setPurchaseSuccess({
+      title: "Chapter Unlocked Successfully!",
+      message: `You unlocked "${chapter.title}" in "${course.title}". Start watching all lessons in this chapter right away.`,
+      buttonText: isMyLearningView ? "Start Watching" : "Go to My Learning",
+      to: `/student/my-learning/${course.id}`,
+      targetLesson,
+    });
   };
 
   const handleCompleteCoursePurchase = () => {
@@ -220,9 +225,13 @@ export const UserCourseDetails = () => {
       purchaseType: "full_course",
     });
     setUnlockModalState(null);
-    toast.success(
-      `Purchased & enrolled in "${course.title}"! Added to My Learning.`
-    );
+    setPurchaseSuccess({
+      title: "Course Purchased Successfully!",
+      message: `Full lifetime access to "${course.title}" has been added to My Learning. Happy learning!`,
+      buttonText: isMyLearningView ? "Continue Learning" : "Start Learning",
+      to: `/student/my-learning/${course.id}`,
+      targetLesson: null,
+    });
   };
 
   const progress = useMemo(
@@ -507,7 +516,7 @@ export const UserCourseDetails = () => {
         )}
       </div>
 
-      {/* Chapter / Full Course Purchase Unlock Popup (Reference Image 2) */}
+      {/* Chapter / Full Course Purchase Off-Canvas Drawer */}
       <CourseUnlockModal
         open={Boolean(unlockModalState)}
         mode={unlockModalState?.mode || "chapter"}
@@ -521,6 +530,24 @@ export const UserCourseDetails = () => {
         onPurchaseChapter={handleCompleteChapterPurchase}
         onPurchaseCourse={handleCompleteCoursePurchase}
       />
+
+      {purchaseSuccess && (
+        <SucessPopup
+          status="success"
+          title={purchaseSuccess.title}
+          message={purchaseSuccess.message}
+          buttonText={purchaseSuccess.buttonText}
+          to={purchaseSuccess.to}
+          onContinue={() => {
+            const pendingLesson = purchaseSuccess.targetLesson;
+            setPurchaseSuccess(null);
+            if (pendingLesson) {
+              setIsHeroPlaying(true);
+              handleSelectLesson(pendingLesson, true);
+            }
+          }}
+        />
+      )}
     </UserLayout>
   );
 };

@@ -52,6 +52,17 @@ const getInstructorIdentity = (user) => {
   };
 };
 
+const SEEDED_CONTACT_FALLBACKS = {
+  "txn-seed-1": {
+    studentEmail: "dharshan.mohan@learnix.edu",
+    studentPhone: "+91 98765 43210",
+  },
+  "txn-seed-2": {
+    studentEmail: "abishek.k@learnix.edu",
+    studentPhone: "+91 91234 56789",
+  },
+};
+
 const buildSeededTransactions = () => [
   {
     id: "txn-seed-1",
@@ -59,6 +70,7 @@ const buildSeededTransactions = () => [
     shortRef: "7C296D48",
     studentName: "Dharshan Mohan",
     studentEmail: "dharshan.mohan@learnix.edu",
+    studentPhone: "+91 98765 43210",
     courseId: "young-coders",
     courseTitle: "Young Coders: Logic, Web & Python",
     chapterTitle: "Introduction & Core Foundations",
@@ -79,6 +91,7 @@ const buildSeededTransactions = () => [
     shortRef: "7F55FB79",
     studentName: "Abishek K",
     studentEmail: "abishek.k@learnix.edu",
+    studentPhone: "+91 91234 56789",
     courseId: "young-coders",
     courseTitle: "Young Coders: Logic, Web & Python",
     chapterTitle: "",
@@ -155,6 +168,7 @@ export const recordSplitTransaction = ({
     shortRef,
     studentName,
     studentEmail: student?.email || "",
+    studentPhone: studentProfile.phone || student?.phone || "",
     courseId: course.id,
     courseTitle: course.title || "Course Purchase",
     chapterTitle: purchaseType === "single_chapter" ? chapter?.title || "" : "",
@@ -213,15 +227,24 @@ export const getInstructorFinanceTransactions = (user, instructorCourses = []) =
   });
 
   return scoped
-    .map((txn) =>
-      txn.seeded
+    .map((txn) => {
+      const seedContact = SEEDED_CONTACT_FALLBACKS[txn.id];
+      const base = seedContact
         ? {
             ...txn,
+            studentEmail: txn.studentEmail || seedContact.studentEmail,
+            studentPhone: txn.studentPhone || seedContact.studentPhone,
+          }
+        : txn;
+
+      return base.seeded
+        ? {
+            ...base,
             instructorName: identity.name,
             instructorOrg: identity.org,
           }
-        : txn
-    )
+        : base;
+    })
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 };
 

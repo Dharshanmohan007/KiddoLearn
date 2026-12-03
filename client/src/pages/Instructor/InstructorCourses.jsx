@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { BookOpen, Clock, Plus, Search } from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
@@ -10,7 +10,6 @@ import {
   createCourseFromModal,
   getApprovalStatus,
   getInstructorCourses,
-  isCourseApproved,
 } from "../../services/instructorCourseService";
 
 const FILTER_TABS = [
@@ -31,11 +30,6 @@ export const InstructorCourses = () => {
     getInstructorCourses(user)
   );
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-
-  const uploadedCourses = useMemo(
-    () => allCourses.filter((course) => isCourseApproved(course)),
-    [allCourses]
-  );
 
   const pendingApprovalCount = useMemo(
     () =>
@@ -61,12 +55,12 @@ export const InstructorCourses = () => {
       user,
     });
     setAllCourses(next);
-    toast.info(`Saved "${course.title}" as draft in Manage Courses.`);
+    toast.info(`Saved "${course.title}" as draft.`);
   };
 
   const searchFilteredPool = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return uploadedCourses.filter((course) => {
+    return allCourses.filter((course) => {
       if (!query) return true;
       return (
         course.title.toLowerCase().includes(query) ||
@@ -76,7 +70,7 @@ export const InstructorCourses = () => {
         course.instructor?.name.toLowerCase().includes(query)
       );
     });
-  }, [uploadedCourses, searchQuery]);
+  }, [allCourses, searchQuery]);
 
   const categoryCounts = useMemo(() => {
     const counts = { all: searchFilteredPool.length };
@@ -118,7 +112,7 @@ export const InstructorCourses = () => {
                   My Courses
                 </h1>
                 <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-                  Published courses from your studio listed exactly as learners see them.
+                  All courses from your studio with their current approval status.
                 </p>
               </div>
 
@@ -132,8 +126,8 @@ export const InstructorCourses = () => {
               </button>
             </div>
 
-            {pendingApprovalCount > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800">
+            {/* {pendingApprovalCount > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                   {pendingApprovalCount}{" "}
@@ -142,14 +136,8 @@ export const InstructorCourses = () => {
                     : "courses are awaiting Admin approval"}{" "}
                   before lesson videos can be uploaded.
                 </span>
-                <Link
-                  to="/instructor/manage"
-                  className="font-bold text-[#f0440a] hover:underline"
-                >
-                  View Approval Status →
-                </Link>
               </div>
-            )}
+            )} */}
 
             {/* Row 2: Search (left) & Category Filter Tabs (right) */}
             <div className="flex w-full flex-col justify-between gap-2.5 md:flex-row md:items-center">
@@ -225,6 +213,7 @@ export const InstructorCourses = () => {
                   <CourseCard
                     key={course.id}
                     course={course}
+                    showApprovalStatus
                     onExplore={handleOpenCourseDetails}
                   />
                 ))}
