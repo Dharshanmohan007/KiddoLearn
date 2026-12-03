@@ -17,15 +17,28 @@ function buildSeriesForCourses(
       ? courses
       : courses.filter((c) => c.id === selectedCourseId);
 
-  const baseEnrolled = Math.max(
-    120,
-    targetCourses.reduce(
-      (sum, c) => sum + (Number(c.enrolledCount) || 240),
-      0
-    ) / metricDivisor
-  );
-
   const labels = period === "weekly" ? WEEKS : MONTHS;
+
+  if (targetCourses.length === 0) {
+    return {
+      capacity: 100,
+      points: labels.map((label) => ({ label, value: 0, pct: 0 })),
+    };
+  }
+
+  const totalEnrolled = targetCourses.reduce(
+    (sum, c) => sum + (Number(c.enrolledCount) || 0),
+    0
+  );
+  const baseEnrolled = totalEnrolled > 0 ? totalEnrolled / metricDivisor : 0;
+
+  if (baseEnrolled === 0) {
+    return {
+      capacity: 100,
+      points: labels.map((label) => ({ label, value: 0, pct: 0 })),
+    };
+  }
+
   const weights = period === "weekly" ? WEEKLY_WEIGHTS : MONTHLY_WEIGHTS;
   const scale = period === "weekly" ? baseEnrolled * 0.04 : baseEnrolled * 0.16;
 

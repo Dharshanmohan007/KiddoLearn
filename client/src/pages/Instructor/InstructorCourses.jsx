@@ -1,16 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import { BookOpen, Clock, Plus, Search } from "lucide-react";
+import { AlertCircle, BookOpen, Clock, Plus, RefreshCw, Search } from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
 import CreateCourseModal from "../../components/Instructor/CreateCourseModal";
 import CourseCard from "../../components/User/CourseCard";
 import { useAuth } from "../../context/AuthContext";
 import {
-  createCourseFromModal,
-  getApprovalStatus,
-  getInstructorCourses,
-} from "../../services/instructorCourseService";
+  buildCourseApiPayload,
+  createInstructorCourseApi,
+  fetchMyInstructorCourses,
+} from "../../services/instructorApiService";
+import { getApprovalStatus } from "../../services/instructorCourseService";
 
 const FILTER_TABS = [
   { id: "all", label: "All" },
@@ -20,16 +21,61 @@ const FILTER_TABS = [
   { id: "Coding & Logic", label: "Coding & Logic" },
 ];
 
+const matchesCategoryTab = (course, tabId) => {
+  if (tabId === "all") return true;
+  const spec = String(course.specialization || course.category || "").toLowerCase();
+  if (tabId === "Mathematics") {
+    return spec === "mathematics" || spec === "maths";
+  }
+  return spec === tabId.toLowerCase();
+};
+
 export const InstructorCourses = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [allCourses, setAllCourses] = useState(() =>
-    getInstructorCourses(user)
-  );
+  const [allCourses, setAllCourses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+
+  const loadCourses = async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const list = await fetchMyInstructorCourses(user);
+      setAllCourses(list);
+    } catch (err) {
+      const msg = err?.message || "Failed to load your courses.";
+      setLoadError(msg);
+      setAllCourses([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    fetchMyInstructorCourses(user)
+      .then((list) => {
+        if (!active) return;
+        setAllCourses(list);
+        setLoadError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(err?.message || "Failed to load your courses.");
+        setAllCourses([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const pendingApprovalCount = useMemo(
     () =>
@@ -39,36 +85,34 @@ export const InstructorCourses = () => {
   );
 
   const handleCreateCourseSubmit = async (modalData) => {
-    const { course, courses: next } = await createCourseFromModal(modalData, {
-      status: "pending",
-      user,
-    });
-    setAllCourses(next);
-    toast.success(
-      `"${course.title}" sent to Admin for approval! Upload lesson videos once approved.`
-    );
+    const payload = buildCourseApiPayload(modalData, "published");
+    const created = await createInstructorCourseApi(payload, user);
+    setAllCourses((prev) => (created ? [created, ...prev] : prev));
+    toast.success(`"${created?.title || modalData.heading}" created successfully!`);
   };
 
   const handleSaveCourseDraft = async (modalData) => {
-    const { course, courses: next } = await createCourseFromModal(modalData, {
-      status: "draft",
-      user,
-    });
-    setAllCourses(next);
-    toast.info(`Saved "${course.title}" as draft.`);
+    const payload = buildCourseApiPayload(modalData, "draft");
+    const created = await createInstructorCourseApi(payload, user);
+    setAllCourses((prev) => (created ? [created, ...prev] : prev));
+    toast.info(`Saved "${created?.title || modalData.heading}" as draft.`);
   };
 
   const searchFilteredPool = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return allCourses.filter((course) => {
       if (!query) return true;
-      return (
-        course.title.toLowerCase().includes(query) ||
-        course.description.toLowerCase().includes(query) ||
-        course.gradeLabel.toLowerCase().includes(query) ||
-        course.category?.toLowerCase().includes(query) ||
-        course.instructor?.name.toLowerCase().includes(query)
-      );
+      return [
+        course.title,
+        course.description,
+        course.eduLevel,
+        course.eduCategory,
+        course.specialization,
+        course.category,
+        course.instructor?.name,
+      ]
+        .filter(Boolean)
+        .some((val) => String(val).toLowerCase().includes(query));
     });
   }, [allCourses, searchQuery]);
 
@@ -76,8 +120,8 @@ export const InstructorCourses = () => {
     const counts = { all: searchFilteredPool.length };
     FILTER_TABS.forEach((tab) => {
       if (tab.id !== "all") {
-        counts[tab.id] = searchFilteredPool.filter(
-          (course) => course.category === tab.id
+        counts[tab.id] = searchFilteredPool.filter((course) =>
+          matchesCategoryTab(course, tab.id)
         ).length;
       }
     });
@@ -86,8 +130,8 @@ export const InstructorCourses = () => {
 
   const filteredCourses = useMemo(() => {
     if (categoryFilter === "all") return searchFilteredPool;
-    return searchFilteredPool.filter(
-      (course) => course.category === categoryFilter
+    return searchFilteredPool.filter((course) =>
+      matchesCategoryTab(course, categoryFilter)
     );
   }, [searchFilteredPool, categoryFilter]);
 
@@ -104,7 +148,7 @@ export const InstructorCourses = () => {
     >
       <div className="flex h-full flex-col">
         <div className="flex flex-1 flex-col overflow-hidden bg-white">
-          {/* Fixed Header + Search & Filters Toolbar (same structure as UserCourses) */}
+          {/* Fixed Header + Search & Filters Toolbar */}
           <div className="shrink-0 flex flex-col gap-2.5 border-b border-slate-200 px-4 py-3.5 sm:px-5 sm:py-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -112,7 +156,7 @@ export const InstructorCourses = () => {
                   My Courses
                 </h1>
                 <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
-                  All courses from your studio with their current approval status.
+                  All courses from your studio fetched live from your instructor catalog.
                 </p>
               </div>
 
@@ -126,7 +170,7 @@ export const InstructorCourses = () => {
               </button>
             </div>
 
-            {/* {pendingApprovalCount > 0 && (
+            {pendingApprovalCount > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
@@ -137,7 +181,7 @@ export const InstructorCourses = () => {
                   before lesson videos can be uploaded.
                 </span>
               </div>
-            )} */}
+            )}
 
             {/* Row 2: Search (left) & Category Filter Tabs (right) */}
             <div className="flex w-full flex-col justify-between gap-2.5 md:flex-row md:items-center">
@@ -187,16 +231,39 @@ export const InstructorCourses = () => {
             </div>
           </div>
 
-          {/* Scrollable Cards Area ONLY */}
+          {/* Scrollable Cards Area */}
           <div className="flex-1 overflow-y-auto px-4 pt-2.5 pb-4 sm:px-5 sm:pt-3 sm:pb-5">
-            {filteredCourses.length === 0 ? (
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-20 text-sm text-slate-400">
+                <RefreshCw className="mb-2.5 h-6 w-6 animate-spin text-[#f0440a]" />
+                Loading your courses...
+              </div>
+            ) : loadError ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-red-200 bg-red-50/60 px-6 py-16 text-center">
+                <AlertCircle className="h-10 w-10 text-red-500" />
+                <h2 className="mt-3 text-base font-bold text-slate-900">
+                  Could not load courses
+                </h2>
+                <p className="mt-1 max-w-md text-xs text-red-700">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={loadCourses}
+                  className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#cf3607]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Retry
+                </button>
+              </div>
+            ) : filteredCourses.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] px-6 py-16 text-center">
                 <BookOpen className="h-10 w-10 text-slate-300" />
                 <h2 className="mt-3 text-base font-bold text-slate-900">
                   No courses found
                 </h2>
                 <p className="mt-1 max-w-sm text-xs text-slate-500">
-                  Try another search or upload a new course from the Course & Video Studio.
+                  {allCourses.length === 0
+                    ? "Create your first course to get started."
+                    : "Try adjusting your search or subject filter."}
                 </p>
                 <button
                   type="button"

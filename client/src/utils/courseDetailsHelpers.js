@@ -163,11 +163,36 @@ export const SAMPLE_CHAPTERS = [
  * Normalizes resources whether provided as an Admin array or CreateCourseModal
  * object ({ files, youtubeLinks, webLinks }).
  */
-export function normalizeCourseResources(rawResources) {
-  if (Array.isArray(rawResources) && rawResources.length > 0) {
-    return rawResources;
+export function normalizeCourseResources(rawResources, useFallback = true) {
+  if (Array.isArray(rawResources)) {
+    if (rawResources.length > 0) {
+      return rawResources.map((item, idx) => {
+        if (item?.title && item?.type) return item;
+        const url = item?.url || "#";
+        const fileName =
+          item?.name ||
+          (item?.publicId ? String(item.publicId).split("/").pop() : "") ||
+          (url !== "#" ? url.split("/").pop()?.split("?")[0] : "") ||
+          `Resource ${idx + 1}`;
+        const lower = `${url} ${fileName}`.toLowerCase();
+        const isPdf = lower.includes(".pdf");
+        const isLink =
+          url.startsWith("http") &&
+          !isPdf &&
+          !lower.match(/\.(doc|docx|ppt|pptx|zip|xls|xlsx|csv|txt)(\?|$)/);
+
+        return {
+          id: item?._id || item?.id || `res-${idx}`,
+          title: fileName,
+          type: isLink ? "LINK" : isPdf ? "PDF" : "FILE",
+          meta: item?.meta || (isLink ? "External Link" : "Downloadable"),
+          url,
+        };
+      });
+    }
+    if (!useFallback) return [];
   }
-  if (rawResources && typeof rawResources === "object") {
+  if (rawResources && typeof rawResources === "object" && !Array.isArray(rawResources)) {
     const list = [];
     (rawResources.files || []).forEach((file, idx) => {
       list.push({
@@ -198,7 +223,7 @@ export function normalizeCourseResources(rawResources) {
     });
     if (list.length > 0) return list;
   }
-  return DEFAULT_COURSE_RESOURCES;
+  return useFallback ? DEFAULT_COURSE_RESOURCES : [];
 }
 
 /**
@@ -206,6 +231,12 @@ export function normalizeCourseResources(rawResources) {
  * pricing and padded indices.
  */
 export function normalizeCourseChapters(course) {
+  if (course?.isApiCourse) {
+    if (Array.isArray(course.chapters)) return course.chapters;
+    if (Array.isArray(course.curriculum)) return course.curriculum;
+    return [];
+  }
+
   const source =
     Array.isArray(course?.curriculum) && course.curriculum.length > 0
       ? course.curriculum
@@ -258,6 +289,7 @@ export function normalizeCourseChapters(course) {
  */
 export function normalizeCourseForDetails(course) {
   if (!course) return null;
+  const isApiCourse = Boolean(course.isApiCourse);
 
   const instructorName =
     typeof course.instructor === "string"
@@ -266,13 +298,18 @@ export function normalizeCourseForDetails(course) {
         ? course.authors.join(", ")
         : course.instructor?.name || "Learnix Educator";
 
+  const feeNum = Number(course.fee);
   const priceText =
     course.price ||
-    (course.fee !== undefined && course.fee !== null
-      ? `₹${Number(course.fee).toLocaleString("en-IN")}`
-      : "₹499");
+    (Number.isFinite(feeNum) && feeNum > 0
+      ? `₹${feeNum.toLocaleString("en-IN")}`
+      : isApiCourse
+        ? "Chapter-wise"
+        : "₹499");
 
-  const reviewsCount = Number(course.reviewsCount ?? course.reviewCount ?? 1240);
+  const reviewsCount = Number(
+    course.reviewsCount ?? course.reviewCount ?? (isApiCourse ? 0 : 1240)
+  );
   const enrolledCount = Number(course.enrolled ?? course.enrolledCount ?? 0);
 
   const learningOutcomes =
@@ -280,38 +317,50 @@ export function normalizeCourseForDetails(course) {
       ? course.whatYouWillLearn
       : Array.isArray(course.highlights) && course.highlights.length > 0
         ? course.highlights
-        : DEFAULT_LEARNING_OUTCOMES;
+        : isApiCourse
+          ? []
+          : DEFAULT_LEARNING_OUTCOMES;
 
   const courseIncludes =
     Array.isArray(course.courseIncludes) && course.courseIncludes.length > 0
       ? course.courseIncludes
-      : DEFAULT_COURSE_INCLUDES;
+      : isApiCourse
+        ? []
+        : DEFAULT_COURSE_INCLUDES;
 
   const prerequisites =
     Array.isArray(course.prerequisites) && course.prerequisites.length > 0
       ? course.prerequisites
-      : DEFAULT_PREREQUISITES;
+      : isApiCourse
+        ? []
+        : DEFAULT_PREREQUISITES;
 
   const whoThisIsFor =
-    Array.isArray(course.whoThisCourseIsFor) &&
-    course.whoThisCourseIsFor.length > 0
-      ? course.whoThisCourseIsFor
-      : DEFAULT_WHO_THIS_IS_FOR;
+    Array.isArray(course.targetAudience) && course.targetAudience.length > 0
+      ? course.targetAudience
+      : Array.isArray(course.whoThisCourseIsFor) &&
+          course.whoThisCourseIsFor.length > 0
+        ? course.whoThisCourseIsFor
+        : isApiCourse
+          ? []
+          : DEFAULT_WHO_THIS_IS_FOR;
 
   const normalizedStatus =
-    course.status === "published" ? "approved" : course.status;
+    course.approvalStatus ||
+    (course.status === "published" ? "approved" : course.status);
 
   return {
     ...course,
+    title: course.title || course.heading || "Untitled Course",
     status: normalizedStatus,
-    grade: course.grade || course.gradeLabel || course.level || "",
+    grade: course.eduLevel || course.grade || course.gradeLabel || course.level || "",
     eduCategory: course.eduCategory || course.category || "",
     price: priceText,
     instructorName,
     ratingText:
       typeof course.rating === "number"
         ? course.rating.toFixed(1)
-        : course.rating || "4.8",
+        : course.rating || (isApiCourse ? "0.0" : "4.8"),
     reviewsCount,
     reviewsLabel: course.reviews || reviewsCount.toLocaleString("en-IN"),
     enrolledCount,
@@ -320,7 +369,7 @@ export function normalizeCourseForDetails(course) {
     courseIncludes,
     prerequisites,
     whoThisIsFor,
-    resourcesList: normalizeCourseResources(course.resources),
+    resourcesList: normalizeCourseResources(course.resources, !isApiCourse),
     chapters: normalizeCourseChapters(course),
   };
 }

@@ -10,13 +10,16 @@ const ADMIN_STATUS_OVERRIDES_KEY = "kiddo_admin_course_statuses";
 // Session object URLs for locally uploaded <input type="file"> videos & images
 const sessionVideoUrls = new Map();
 
-export const isCourseApproved = (course) =>
-  course?.status === "approved" || course?.status === "published";
-
 export const getApprovalStatus = (course) => {
+  if (course?.approvalStatus) {
+    return String(course.approvalStatus).toLowerCase();
+  }
   if (!course?.status) return "approved";
   return course.status === "published" ? "approved" : course.status;
 };
+
+export const isCourseApproved = (course) =>
+  getApprovalStatus(course) === "approved";
 
 export const GRADE_OPTIONS = [
   { label: "Pre-KG - Std 3", minGrade: 0, maxGrade: 3 },

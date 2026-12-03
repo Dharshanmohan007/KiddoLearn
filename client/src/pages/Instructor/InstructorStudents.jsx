@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   Calendar,
@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
 import { useAuth } from "../../context/AuthContext";
-import { getInstructorCourses } from "../../services/instructorCourseService";
+import { fetchMyInstructorCourses } from "../../services/instructorApiService";
 import {
   formatInrAmount,
   getInstructorFinanceTransactions,
@@ -47,8 +47,13 @@ export const InstructorStudents = () => {
   const [navbarSearch, setNavbarSearch] = useState("");
   const [nameSearch, setNameSearch] = useState("");
   const [courseFilter, setCourseFilter] = useState("all");
+  const [instructorCourses, setInstructorCourses] = useState([]);
 
-  const instructorCourses = useMemo(() => getInstructorCourses(user), [user]);
+  useEffect(() => {
+    fetchMyInstructorCourses(user)
+      .then(setInstructorCourses)
+      .catch(() => setInstructorCourses([]));
+  }, [user]);
   const purchases = useMemo(
     () => getInstructorFinanceTransactions(user, instructorCourses),
     [user, instructorCourses]

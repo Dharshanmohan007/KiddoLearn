@@ -302,15 +302,21 @@ export default function CourseDetailsSidebarCard({
           </h2>
 
           <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-            {normalized.learningOutcomes.map((item, idx) => (
-              <div
-                key={`${item}-${idx}`}
-                className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-white/85"
-              >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#ff5a2a]" />
-                <span>{item}</span>
-              </div>
-            ))}
+            {normalized.learningOutcomes.length === 0 ? (
+              <p className="text-xs text-white/60 sm:col-span-2">
+                No learning outcomes added yet.
+              </p>
+            ) : (
+              normalized.learningOutcomes.map((item, idx) => (
+                <div
+                  key={`${item}-${idx}`}
+                  className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs leading-relaxed text-white/85"
+                >
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#ff5a2a]" />
+                  <span>{item}</span>
+                </div>
+              ))
+            )}
           </div>
         </section>
 
@@ -402,47 +408,53 @@ export default function CourseDetailsSidebarCard({
           </div>
 
           <ul className="mt-3.5 space-y-2">
-            {normalized.resourcesList.map((res) => {
-              const isLink = res.type === "LINK";
-              return (
-                <li key={res.id}>
-                  <a
-                    href={res.url || "#"}
-                    target={isLink ? "_blank" : undefined}
-                    rel={isLink ? "noopener noreferrer" : undefined}
-                    onClick={(e) => {
-                      if (!res.url || res.url.startsWith("#")) e.preventDefault();
-                    }}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs transition-colors hover:border-[#f0440a]/40 hover:bg-[#f0440a]/[0.03]"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#f0440a]/10 text-[#f0440a]">
+            {normalized.resourcesList.length === 0 ? (
+              <li className="rounded-xl border border-dashed border-slate-200 bg-white px-3.5 py-4 text-center text-xs text-slate-400">
+                No course resources attached yet.
+              </li>
+            ) : (
+              normalized.resourcesList.map((res) => {
+                const isLink = res.type === "LINK";
+                return (
+                  <li key={res.id}>
+                    <a
+                      href={res.url || "#"}
+                      target={isLink ? "_blank" : undefined}
+                      rel={isLink ? "noopener noreferrer" : undefined}
+                      onClick={(e) => {
+                        if (!res.url || res.url.startsWith("#")) e.preventDefault();
+                      }}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-xs transition-colors hover:border-[#f0440a]/40 hover:bg-[#f0440a]/[0.03]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[#f0440a]/10 text-[#f0440a]">
+                          {isLink ? (
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          ) : (
+                            <FileText className="h-3.5 w-3.5" />
+                          )}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-800">
+                            {res.title}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {res.type} • {res.meta}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-slate-400">
                         {isLink ? (
                           <ExternalLink className="h-3.5 w-3.5" />
                         ) : (
-                          <FileText className="h-3.5 w-3.5" />
+                          <Download className="h-3.5 w-3.5" />
                         )}
                       </span>
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-slate-800">
-                          {res.title}
-                        </p>
-                        <p className="text-[11px] text-slate-400">
-                          {res.type} • {res.meta}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="shrink-0 text-slate-400">
-                      {isLink ? (
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      ) : (
-                        <Download className="h-3.5 w-3.5" />
-                      )}
-                    </span>
-                  </a>
-                </li>
-              );
-            })}
+                    </a>
+                  </li>
+                );
+              })
+            )}
           </ul>
         </section>
 

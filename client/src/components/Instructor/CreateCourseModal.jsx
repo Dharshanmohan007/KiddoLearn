@@ -32,7 +32,51 @@ const LANGUAGE_OPTIONS = [
   "Spanish",
 ];
 
-const LEVEL_OPTIONS = ["UG", "PG", "PhD"];
+const EDU_LEVEL_OPTIONS = [
+  "Pre-KG",
+  "1st Standard",
+  "2nd Standard",
+  "3rd Standard",
+  "4th Standard",
+  "5th Standard",
+  "6th Standard",
+  "7th Standard",
+  "8th Standard",
+  "9th Standard",
+  "10th Standard",
+  "11th Standard",
+  "12th Standard",
+  "UG",
+  "PG",
+  "PhD",
+];
+
+const EDU_CATEGORY_OPTIONS = [
+  "CBSE",
+  "ICSE",
+  "State Board",
+  "Competitive",
+  "General",
+];
+
+const SPECIALIZATION_OPTIONS = [
+  "Mathematics",
+  "Science",
+  "English",
+  "Coding & Logic",
+  "Physics",
+  "Chemistry",
+  "Biology",
+  "Computer Science",
+  "General",
+];
+
+const SKILL_LEVEL_OPTIONS = [
+  "All Levels",
+  "Beginner",
+  "Intermediate",
+  "Advanced",
+];
 
 const STEPS = [
   {
@@ -163,10 +207,11 @@ function CreateCourseModalDialog({
   initialCourse = null,
 }) {
   const [currentStep, setCurrentStep] = useState(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Step 1 fields — Details, Creators & Media
   const [heading, setHeading] = useState(
-    () => initialCourse?.title || initialCourse?.heading || ""
+    () => initialCourse?.heading || initialCourse?.title || ""
   );
   const [subHeading, setSubHeading] = useState(
     () => initialCourse?.description || initialCourse?.subHeading || ""
@@ -181,11 +226,17 @@ function CreateCourseModalDialog({
 
   const [thumbnail, setThumbnail] = useState(null);
   const [thumbnailPreview, setThumbnailPreview] = useState(
-    () => initialCourse?.image || ""
+    () => initialCourse?.thumbnail?.url || initialCourse?.image || ""
+  );
+  const [thumbnailUrl, setThumbnailUrl] = useState(
+    () => initialCourse?.thumbnail?.url || initialCourse?.image || ""
   );
   const [introVideo, setIntroVideo] = useState(null);
   const [introVideoMeta, setIntroVideoMeta] = useState(
     () => initialCourse?.introVideo || null
+  );
+  const [introVideoUrl, setIntroVideoUrl] = useState(
+    () => initialCourse?.introVideo?.url || initialCourse?.introVideo?.videoUrl || ""
   );
 
   // Step 2 fields — Outcomes, Includes, Requirements & Audience
@@ -199,10 +250,12 @@ function CreateCourseModalDialog({
     toInputList(initialCourse?.prerequisites)
   );
   const [audienceItems, setAudienceItems] = useState(() =>
-    toInputList(initialCourse?.whoThisCourseIsFor)
+    toInputList(
+      initialCourse?.targetAudience || initialCourse?.whoThisCourseIsFor
+    )
   );
 
-  // Step 3 fields — Resources & Academic Level
+  // Step 3 fields — Resources, Classification & Features
   const [resourceFiles, setResourceFiles] = useState(() =>
     Array.isArray(initialCourse?.resources?.files)
       ? initialCourse.resources.files
@@ -211,11 +264,42 @@ function CreateCourseModalDialog({
   const [youtubeLinks, setYoutubeLinks] = useState(() =>
     toInputList(initialCourse?.resources?.youtubeLinks)
   );
-  const [webLinks, setWebLinks] = useState(() =>
-    toInputList(initialCourse?.resources?.webLinks)
+  const [webLinks, setWebLinks] = useState(() => {
+    if (Array.isArray(initialCourse?.resources?.webLinks)) {
+      return toInputList(initialCourse.resources.webLinks);
+    }
+    if (Array.isArray(initialCourse?.resources)) {
+      return toInputList(
+        initialCourse.resources.map((r) => r?.url).filter(Boolean)
+      );
+    }
+    return [""];
+  });
+
+  const initialEduLevel =
+    initialCourse?.eduLevel || initialCourse?.level || initialCourse?.gradeLabel || "";
+  const [eduLevel, setEduLevel] = useState(() => initialEduLevel);
+  const [eduCategory, setEduCategory] = useState(
+    () => initialCourse?.eduCategory || "CBSE"
   );
-  const [level, setLevel] = useState(() =>
-    LEVEL_OPTIONS.includes(initialCourse?.level) ? initialCourse.level : ""
+  const [specialization, setSpecialization] = useState(
+    () => initialCourse?.specialization || initialCourse?.category || "Mathematics"
+  );
+  const [skillLevel, setSkillLevel] = useState(
+    () => initialCourse?.skillLevel || "All Levels"
+  );
+  const [captions, setCaptions] = useState(() =>
+    initialCourse?.captions !== undefined ? Boolean(initialCourse.captions) : true
+  );
+  const [certification, setCertification] = useState(() =>
+    initialCourse?.certification !== undefined
+      ? Boolean(initialCourse.certification)
+      : true
+  );
+  const [appSupport, setAppSupport] = useState(() =>
+    initialCourse?.appSupport !== undefined
+      ? Boolean(initialCourse.appSupport)
+      : true
   );
 
   const contentRef = useRef(null);
@@ -252,20 +336,29 @@ function CreateCourseModalDialog({
     const file = event.target.files?.[0];
     if (!file) return;
     setThumbnail(file);
+    setThumbnailUrl("");
     const preview = await readImageFilePreview(file);
     setThumbnailPreview(preview || URL.createObjectURL(file));
     event.target.value = "";
   };
 
+  const handleThumbnailUrlChange = (value) => {
+    setThumbnailUrl(value);
+    setThumbnail(null);
+    setThumbnailPreview(value.trim());
+  };
+
   const handleThumbnailRemove = () => {
     setThumbnail(null);
     setThumbnailPreview("");
+    setThumbnailUrl("");
   };
 
   const handleVideoChange = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
     setIntroVideo(file);
+    setIntroVideoUrl("");
     setIntroVideoMeta({
       name: file.name,
       size: file.size,
@@ -276,6 +369,7 @@ function CreateCourseModalDialog({
   const handleVideoRemove = () => {
     setIntroVideo(null);
     setIntroVideoMeta(null);
+    setIntroVideoUrl("");
   };
 
   const handleResourceFilesChange = (event) => {
@@ -304,8 +398,14 @@ function CreateCourseModalDialog({
     setList(list.filter((_, i) => i !== index));
   };
 
-  const hasIntroVideo = introVideo !== null || Boolean(introVideoMeta?.name);
-  const hasThumbnail = thumbnail !== null || Boolean(thumbnailPreview);
+  const hasIntroVideo =
+    introVideo !== null ||
+    Boolean(introVideoMeta?.name) ||
+    introVideoUrl.trim() !== "";
+  const hasThumbnail =
+    thumbnail !== null ||
+    Boolean(thumbnailPreview) ||
+    thumbnailUrl.trim() !== "";
 
   const completedFields = [
     heading.trim() !== "",
@@ -321,40 +421,64 @@ function CreateCourseModalDialog({
     resourceFiles.length > 0 ||
       getFilledCount(youtubeLinks) > 0 ||
       getFilledCount(webLinks) > 0,
-    level !== "",
+    eduLevel !== "",
   ].filter(Boolean).length;
 
   const progressPercent = Math.round((completedFields / 12) * 100);
 
   const getCourseData = () => ({
-    id: initialCourse?.id || "",
+    id: initialCourse?.id || initialCourse?._id || "",
     heading: heading.trim(),
     subHeading: subHeading.trim(),
-    authors: authors.filter((item) => item.trim() !== ""),
+    description: subHeading.trim(),
+    authors: authors.map((item) => item.trim()).filter(Boolean),
     languages,
     thumbnail,
     thumbnailPreview,
+    thumbnailUrl: thumbnail instanceof File ? "" : thumbnailUrl.trim(),
+    thumbnailPublicId: initialCourse?.thumbnail?.publicId || "",
     introVideo: introVideo || introVideoMeta,
-    whatYouWillLearn: learnItems.filter((item) => item.trim() !== ""),
-    courseIncludes: includesItems.filter((item) => item.trim() !== ""),
-    prerequisites: prerequisites.filter((item) => item.trim() !== ""),
-    whoThisCourseIsFor: audienceItems.filter((item) => item.trim() !== ""),
+    introVideoUrl: introVideo instanceof File ? "" : introVideoUrl.trim(),
+    introVideoPublicId: initialCourse?.introVideo?.publicId || "",
+    whatYouWillLearn: learnItems.map((item) => item.trim()).filter(Boolean),
+    courseIncludes: includesItems.map((item) => item.trim()).filter(Boolean),
+    prerequisites: prerequisites.map((item) => item.trim()).filter(Boolean),
+    whoThisCourseIsFor: audienceItems.map((item) => item.trim()).filter(Boolean),
+    targetAudience: audienceItems.map((item) => item.trim()).filter(Boolean),
     resources: {
       files: resourceFiles,
-      youtubeLinks: youtubeLinks.filter((item) => item.trim() !== ""),
-      webLinks: webLinks.filter((item) => item.trim() !== ""),
+      youtubeLinks: youtubeLinks.map((item) => item.trim()).filter(Boolean),
+      webLinks: webLinks.map((item) => item.trim()).filter(Boolean),
     },
-    level,
+    eduLevel,
+    level: eduLevel,
+    eduCategory,
+    specialization,
+    skillLevel,
+    captions,
+    certification,
+    appSupport,
   });
 
-  const handleSaveDraftClick = () => {
+  const handleSaveDraftClick = async () => {
     if (!heading.trim()) {
       toast.error("Please enter at least a Course Heading before saving a draft.");
       setCurrentStep(1);
       return;
     }
-    onSaveDraft?.(getCourseData());
-    onClose?.();
+    if (!onSaveDraft) {
+      onClose?.();
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await onSaveDraft(getCourseData());
+      onClose?.();
+    } catch (err) {
+      toast.error(err?.message || "Failed to save draft.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleContinue = () => {
@@ -365,14 +489,19 @@ function CreateCourseModalDialog({
     setCurrentStep((prev) => Math.max(1, prev - 1));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!heading.trim()) {
       toast.error("Course Heading is required.");
       setCurrentStep(1);
       return;
     }
     if (!subHeading.trim()) {
-      toast.error("Course Sub Heading is required.");
+      toast.error("Course Description is required.");
+      setCurrentStep(1);
+      return;
+    }
+    if (getFilledCount(authors) === 0) {
+      toast.error("Please add at least one Author.");
       setCurrentStep(1);
       return;
     }
@@ -381,16 +510,38 @@ function CreateCourseModalDialog({
       setCurrentStep(1);
       return;
     }
-    if (!level) {
-      toast.error("Please select a Course Level.");
+    if (!eduLevel) {
+      toast.error("Please select an Education Level.");
       setCurrentStep(3);
       return;
     }
-    onSubmit?.(getCourseData());
-    onClose?.();
+    if (!eduCategory) {
+      toast.error("Please select an Education Category.");
+      setCurrentStep(3);
+      return;
+    }
+    if (!specialization) {
+      toast.error("Please select a Specialization.");
+      setCurrentStep(3);
+      return;
+    }
+    if (!onSubmit) {
+      onClose?.();
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await onSubmit(getCourseData());
+      onClose?.();
+    } catch (err) {
+      toast.error(err?.message || "Failed to save course.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const displayedVideoName = introVideo?.name || introVideoMeta?.name || "";
+  const displayedVideoName =
+    introVideo?.name || introVideoMeta?.name || introVideoUrl.trim() || "";
   const displayedVideoSize =
     introVideo?.size !== undefined
       ? formatFileSize(introVideo.size)
@@ -703,6 +854,14 @@ function CreateCourseModalDialog({
                         </span>
                       </button>
                     )}
+
+                    <input
+                      type="url"
+                      value={thumbnailUrl}
+                      onChange={(e) => handleThumbnailUrlChange(e.target.value)}
+                      placeholder="Or paste thumbnail URL (https://...)"
+                      className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#f0440a]"
+                    />
                   </div>
                 </div>
 
@@ -778,6 +937,18 @@ function CreateCourseModalDialog({
                         </span>
                       </button>
                     )}
+
+                    <input
+                      type="url"
+                      value={introVideoUrl}
+                      onChange={(e) => {
+                        setIntroVideoUrl(e.target.value);
+                        setIntroVideo(null);
+                        setIntroVideoMeta(null);
+                      }}
+                      placeholder="Or paste intro video URL (https://...)"
+                      className="mt-3 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#f0440a]"
+                    />
                   </div>
                 </div>
               </div>
@@ -1011,41 +1182,157 @@ function CreateCourseModalDialog({
                 </div>
               </div>
 
-              {/* 12. Level */}
+              {/* 12. Course Classification & Settings */}
               <div className="space-y-2.5">
                 <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
-                  Course Level
+                  Course Classification &amp; Features
                 </span>
 
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
-                  <label className="mb-1.5 block text-xs font-medium text-slate-600">
-                    Academic Level <span className="text-red-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={level}
-                      onChange={(event) => setLevel(event.target.value)}
-                      className={`w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm outline-none transition focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15 ${
-                        level === "" ? "text-slate-400" : "text-slate-900"
-                      }`}
-                    >
-                      <option value="" disabled>
-                        Select level
-                      </option>
-                      {LEVEL_OPTIONS.map((option) => (
-                        <option
-                          key={option}
-                          value={option}
-                          className="text-slate-900"
+                <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                        Education Level <span className="text-red-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={eduLevel}
+                          onChange={(event) => setEduLevel(event.target.value)}
+                          className={`w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15 ${
+                            eduLevel === "" ? "text-slate-400" : "text-slate-900"
+                          }`}
                         >
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown
-                      size={16}
-                      className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-600"
-                    />
+                          <option value="" disabled>
+                            Select level
+                          </option>
+                          {(eduLevel && !EDU_LEVEL_OPTIONS.includes(eduLevel)
+                            ? [eduLevel, ...EDU_LEVEL_OPTIONS]
+                            : EDU_LEVEL_OPTIONS
+                          ).map((option) => (
+                            <option
+                              key={option}
+                              value={option}
+                              className="text-slate-900"
+                            >
+                              {option}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          size={16}
+                          className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-600"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                        Education Category / Board <span className="text-red-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={eduCategory}
+                          onChange={(event) => setEduCategory(event.target.value)}
+                          className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15"
+                        >
+                          {(eduCategory && !EDU_CATEGORY_OPTIONS.includes(eduCategory)
+                            ? [eduCategory, ...EDU_CATEGORY_OPTIONS]
+                            : EDU_CATEGORY_OPTIONS
+                          ).map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          size={16}
+                          className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-600"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                        Specialization / Subject <span className="text-red-500">*</span>
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={specialization}
+                          onChange={(event) => setSpecialization(event.target.value)}
+                          className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15"
+                        >
+                          {(specialization &&
+                          !SPECIALIZATION_OPTIONS.includes(specialization)
+                            ? [specialization, ...SPECIALIZATION_OPTIONS]
+                            : SPECIALIZATION_OPTIONS
+                          ).map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          size={16}
+                          className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-600"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-slate-600">
+                        Skill Level
+                      </label>
+                      <div className="relative">
+                        <select
+                          value={skillLevel}
+                          onChange={(event) => setSkillLevel(event.target.value)}
+                          className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15"
+                        >
+                          {(skillLevel && !SKILL_LEVEL_OPTIONS.includes(skillLevel)
+                            ? [skillLevel, ...SKILL_LEVEL_OPTIONS]
+                            : SKILL_LEVEL_OPTIONS
+                          ).map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          size={16}
+                          className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-600"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-4 border-t border-slate-200/70 pt-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={captions}
+                        onChange={(e) => setCaptions(e.target.checked)}
+                        className="h-4 w-4 rounded accent-[#f0440a]"
+                      />
+                      Captions Included
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={certification}
+                        onChange={(e) => setCertification(e.target.checked)}
+                        className="h-4 w-4 rounded accent-[#f0440a]"
+                      />
+                      Completion Certificate
+                    </label>
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={appSupport}
+                        onChange={(e) => setAppSupport(e.target.checked)}
+                        className="h-4 w-4 rounded accent-[#f0440a]"
+                      />
+                      Mobile App Support
+                    </label>
                   </div>
                 </div>
               </div>
@@ -1059,8 +1346,9 @@ function CreateCourseModalDialog({
             {currentStep > 1 && (
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={handleGoBack}
-                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-700 transition hover:text-slate-900"
+                className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-700 transition hover:text-slate-900 disabled:opacity-50"
               >
                 <ArrowLeft size={14} />
                 Go back
@@ -1069,8 +1357,9 @@ function CreateCourseModalDialog({
 
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={handleSaveDraftClick}
-              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-[#f0440a]"
+              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-[#f0440a] disabled:opacity-50"
             >
               <Save size={14} />
               Save Draft
@@ -1089,10 +1378,17 @@ function CreateCourseModalDialog({
           ) : (
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={handleSubmit}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#f0440a] px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-[#f0440a]/25 transition hover:bg-[#cf3607]"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#f0440a] px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-[#f0440a]/25 transition hover:bg-[#cf3607] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {initialCourse ? "Save Changes" : "Create Course"}
+              {isSubmitting
+                ? initialCourse
+                  ? "Saving..."
+                  : "Creating..."
+                : initialCourse
+                  ? "Save Changes"
+                  : "Create Course"}
               <Check size={14} />
             </button>
           )}

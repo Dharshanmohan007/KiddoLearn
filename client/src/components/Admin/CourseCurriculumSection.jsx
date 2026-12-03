@@ -29,7 +29,7 @@ export default function CourseCurriculumSection({
   purchaseState = null,
 }) {
   const chapters = useMemo(() => {
-    if (Array.isArray(chaptersProp) && chaptersProp.length > 0) {
+    if (Array.isArray(chaptersProp)) {
       return chaptersProp;
     }
     return normalizeCourseChapters(course);
@@ -158,6 +158,18 @@ export default function CourseCurriculumSection({
         )}
 
         {/* Chapter Accordions */}
+        {chapters.length === 0 ? (
+          <div className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-10 text-center">
+            <p className="text-xs font-semibold text-slate-700">
+              No chapters added yet
+            </p>
+            <p className="mt-1 text-[11px] text-slate-500">
+              {editable
+                ? "Click Add Chapter above to create your first module and price."
+                : "Course chapters will appear here once added."}
+            </p>
+          </div>
+        ) : (
         <div className="mt-5 space-y-3">
           {chapters.map((chapter, chapterIdx) => {
             const isOpen = expandedIds.includes(chapter.id);
@@ -269,17 +281,15 @@ export default function CourseCurriculumSection({
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                       </button>
-                      {chapters.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteChapter?.(chapter, chapterIdx)}
-                          title="Delete chapter"
-                          aria-label={`Delete ${chapter.title}`}
-                          className="grid h-7 w-7 cursor-pointer place-items-center rounded-full border border-slate-200 bg-white text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDeleteChapter?.(chapter, chapterIdx)}
+                        title="Delete chapter"
+                        aria-label={`Delete ${chapter.title}`}
+                        className="grid h-7 w-7 cursor-pointer place-items-center rounded-full border border-slate-200 bg-white text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   )}
                 </div>
@@ -520,6 +530,7 @@ export default function CourseCurriculumSection({
             );
           })}
         </div>
+        )}
       </section>
     </div>
   );

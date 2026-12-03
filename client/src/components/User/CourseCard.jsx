@@ -55,7 +55,9 @@ export const CourseCard = ({
 
   const progress = learningInfo?.progress;
   const isPurchased = Boolean(learningInfo?.isPurchased);
-  const rawStatus = String(course?.status || "approved").toLowerCase();
+  const rawStatus = String(
+    course?.approvalStatus || course?.status || "approved"
+  ).toLowerCase();
   const normalizedApprovalStatus =
     rawStatus === "published" ? "approved" : rawStatus;
   const approvalBadgeClass =
@@ -287,13 +289,15 @@ export const CourseCard = ({
               Course Fee
             </p>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-1.5">
-              {originalFee && originalFee > fee && (
+              {Number(originalFee) > Number(fee || 0) && (
                 <span className="text-xs font-medium text-slate-400 line-through">
-                  ₹{originalFee.toLocaleString("en-IN")}
+                  ₹{Number(originalFee).toLocaleString("en-IN")}
                 </span>
               )}
               <span className="text-lg font-bold tracking-tight text-slate-900 xl:text-xl">
-                ₹{fee.toLocaleString("en-IN")}
+                {Number(fee || 0) > 0
+                  ? `₹${Number(fee).toLocaleString("en-IN")}`
+                  : "Free"}
               </span>
             </div>
           </div>

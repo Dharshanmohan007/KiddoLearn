@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
 import WelcomeCard from "../../components/Admin/WelcomeCard";
@@ -7,10 +7,10 @@ import FinanceGraph from "../../components/Admin/FinanceGraph";
 import CourseEnrollmentGraph from "../../components/Instructor/CourseEnrollmentGraph";
 import StackCards from "../../components/common/StackCards";
 import { useAuth } from "../../context/AuthContext";
+import { fetchMyInstructorCourses } from "../../services/instructorApiService";
 import {
   getApprovalStatus,
   getInstructorCourseLessons,
-  getInstructorCourses,
   isCourseApproved,
 } from "../../services/instructorCourseService";
 
@@ -18,8 +18,21 @@ export const InstructorDashboard = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
+  const [courses, setCourses] = useState([]);
 
-  const courses = useMemo(() => getInstructorCourses(user), [user]);
+  useEffect(() => {
+    let active = true;
+    fetchMyInstructorCourses(user)
+      .then((list) => {
+        if (active) setCourses(list);
+      })
+      .catch(() => {
+        if (active) setCourses([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const stats = useMemo(() => {
     const approved = courses.filter((c) => isCourseApproved(c));
@@ -57,30 +70,26 @@ export const InstructorDashboard = () => {
   }, [courses]);
 
   const monthlyRevenueData = useMemo(() => {
-    const baseRevenue = Math.max(
-      120000,
-      courses.reduce(
-        (sum, c) =>
-          sum +
-          (Number(c.fee) || 499) *
-            Math.max(15, Math.round((Number(c.enrolledCount) || 200) * 0.04)),
-        0
-      )
+    const baseRevenue = courses.reduce(
+      (sum, c) =>
+        sum +
+        (Number(c.fee) || 0) * Math.round((Number(c.enrolledCount) || 0) * 0.04),
+      0
     );
     const multipliers = [0.62, 0.74, 0.68, 0.91, 0.85, 1.0];
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
 
     return months.map((month, idx) => {
-      const revenue = Math.round((baseRevenue * multipliers[idx]) / 100) * 100;
+      const revenue =
+        baseRevenue > 0
+          ? Math.round((baseRevenue * multipliers[idx]) / 100) * 100
+          : 0;
       const inLakhs = (revenue / 100000).toFixed(2);
       return {
         month,
         revenue,
         label: `₹${inLakhs}L`,
-        enrollments: Math.max(
-          45,
-          Math.round(stats.totalEnrolled * 0.025 * multipliers[idx])
-        ),
+        enrollments: Math.round(stats.totalEnrolled * 0.025 * multipliers[idx]),
       };
     });
   }, [courses, stats.totalEnrolled]);
@@ -113,7 +122,7 @@ export const InstructorDashboard = () => {
               pending: stats.pendingCount,
               rejected: stats.rejectedCount,
             }}
-            viewAllTo="/instructor/manage"
+            viewAllTo="/instructor/courses"
             labels={{
               approved: "Approved",
               pending: "Pending",

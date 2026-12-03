@@ -1,13 +1,16 @@
-import { useMemo, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
+  AlertCircle,
   BookOpen,
   Edit3,
   Film,
   Lock,
   Plus,
+  RefreshCw,
   Send,
+  Trash2,
   Upload,
 } from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
@@ -18,246 +21,404 @@ import CourseDetailsSidebarCard from "../../components/Admin/CourseDetailsSideba
 import CourseCurriculumSection from "../../components/Admin/CourseCurriculumSection";
 import { useAuth } from "../../context/AuthContext";
 import {
-  createCourseFromModal,
+  buildCourseApiPayload,
+  buildMediaPublicId,
+  createChapterApi,
+  createVideoApi,
+  deleteChapterApi,
+  deleteInstructorCourseApi,
+  deleteVideoApi,
+  fetchChapterByIdApi,
+  fetchChaptersByCourseApi,
+  fetchCourseById,
+  fetchVideoByIdApi,
+  fetchVideosByChapterApi,
+  parseDurationToSeconds,
+  updateChapterApi,
+  updateInstructorCourseApi,
+  updateVideoApi,
+} from "../../services/instructorApiService";
+import {
   extractVideoMetadata,
   getApprovalStatus,
-  getInstructorCourseById,
   getLessonVideoUrl,
   isCourseApproved,
   registerSessionVideoUrl,
-  saveInstructorCourse,
-  submitInstructorCourseForApproval,
 } from "../../services/instructorCourseService";
-import { normalizeCourseChapters } from "../../utils/courseDetailsHelpers";
 
-const DEFAULT_PREVIEW_VIDEO =
-  "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
+const hydrateChaptersWithVideos = async (chapterList = []) => {
+  const results = await Promise.all(
+    chapterList.map(async (ch) => {
+      const videos = await fetchVideosByChapterApi(ch.id);
+      return {
+        ...ch,
+        lessons: videos,
+      };
+    })
+  );
+  return results;
+};
+
+const fetchCourseDetailsBundle = async (courseId, user) => {
+  const [fetchedCourse, rawChapters] = await Promise.all([
+    fetchCourseById(courseId, user),
+    fetchChaptersByCourseApi(courseId),
+  ]);
+  const hydratedChapters = await hydrateChaptersWithVideos(rawChapters);
+  return { fetchedCourse, hydratedChapters };
+};
 
 export const InstructorCourseDetails = () => {
   const { courseId } = useParams();
-  const location = useLocation();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
 
-  const [course, setCourse] = useState(() => {
-    return (
-      getInstructorCourseById(courseId, user) ||
-      (location.state?.course?.id === courseId ? location.state.course : null)
-    );
-  });
+  const [course, setCourse] = useState(null);
+  const [chapters, setChapters] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   // Preview Video Modal
   const [videoModalOpen, setVideoModalOpen] = useState(false);
   const [activeLesson, setActiveLesson] = useState(null);
 
-  // Edit Full Course Modal (CreateCourseModal reused cleanly)
+  // Edit / Delete Course UI
   const [editCourseModalOpen, setEditCourseModalOpen] = useState(false);
+  const [deleteCourseOpen, setDeleteCourseOpen] = useState(false);
+  const [deletingCourse, setDeletingCourse] = useState(false);
 
-  // Chapter Add / Edit Modal (includes Chapter Price)
-  const [chapterDialog, setChapterDialog] = useState(null); // { mode: 'add'|'edit', index, title, price }
+  // Chapter Add / Edit Modal
+  const [chapterDialog, setChapterDialog] = useState(null);
+  const [savingChapter, setSavingChapter] = useState(false);
 
-  // Lesson Add / Edit Modal
-  const [lessonDialog, setLessonDialog] = useState(null); // { mode: 'add'|'edit', chapterIdx, lessonIdx, id, title, duration, videoName, videoUrl, fileSize, objectUrl, free }
+  // Lesson / Video Add / Edit Modal
+  const [lessonDialog, setLessonDialog] = useState(null);
+  const [savingLesson, setSavingLesson] = useState(false);
   const [readingVideo, setReadingVideo] = useState(false);
+
+  const loadCourseAndChapters = async () => {
+    if (!courseId) return;
+    setLoading(true);
+    setLoadError("");
+    try {
+      const { fetchedCourse, hydratedChapters } = await fetchCourseDetailsBundle(
+        courseId,
+        user
+      );
+      setCourse(fetchedCourse);
+      setChapters(hydratedChapters);
+    } catch (err) {
+      setCourse(null);
+      setChapters([]);
+      setLoadError(err?.message || "Failed to load course details.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!courseId) return undefined;
+    let active = true;
+    fetchCourseDetailsBundle(courseId, user)
+      .then(({ fetchedCourse, hydratedChapters }) => {
+        if (!active) return;
+        setCourse(fetchedCourse);
+        setChapters(hydratedChapters);
+        setLoadError("");
+      })
+      .catch((err) => {
+        if (!active) return;
+        setCourse(null);
+        setChapters([]);
+        setLoadError(err?.message || "Failed to load course details.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [courseId, user]);
 
   const approved = isCourseApproved(course);
   const statusKey = getApprovalStatus(course);
 
-  const chapters = useMemo(() => normalizeCourseChapters(course), [course]);
-
   const previewLessons = useMemo(() => {
     if (!course) return [];
     const list = chapters.flatMap((ch) =>
-      (ch.lessons || []).map((lesson) => ({
-        id: lesson.id,
-        title: lesson.title,
-        duration: lesson.duration,
-        videoUrl: getLessonVideoUrl(lesson) || DEFAULT_PREVIEW_VIDEO,
-      }))
+      (ch.lessons || [])
+        .map((lesson) => ({
+          id: lesson.id,
+          title: lesson.title,
+          duration: lesson.duration,
+          videoUrl: getLessonVideoUrl(lesson) || lesson.videoUrl || "",
+        }))
+        .filter((l) => Boolean(l.videoUrl))
     );
-    if (course.introVideo?.name) {
+    const introUrl = course.introVideo?.videoUrl || course.introVideo?.url;
+    if (introUrl) {
       list.unshift({
         id: course.introVideo.id || "intro",
-        title: `Intro: ${course.introVideo.name}`,
-        duration: course.introVideo.duration || "02:30",
-        videoUrl:
-          getLessonVideoUrl(course.introVideo) || DEFAULT_PREVIEW_VIDEO,
+        title: `Intro: ${course.introVideo.name || course.title}`,
+        duration: course.introVideo.duration || "Intro",
+        videoUrl: introUrl,
       });
     }
-    return list.length > 0
-      ? list
-      : [
-          {
-            id: "preview",
-            title: course.title,
-            duration: course.duration || "04:20",
-            videoUrl: DEFAULT_PREVIEW_VIDEO,
-          },
-        ];
+    return list;
   }, [course, chapters]);
 
-  const persistCurriculum = (nextChapters, successMessage) => {
-    if (!course) return;
-    const curriculumPayload = nextChapters.map((ch) => ({
-      id: ch.id,
-      number: ch.number,
-      title: ch.title,
-      duration: ch.duration,
-      price: Number(ch.price) || 0,
-      lessons: (ch.lessons || []).map((l) => ({
-        id: l.id,
-        number: l.number,
-        title: l.title,
-        duration: l.duration,
-        free: Boolean(l.free),
-        videoName: l.videoName || "",
-        fileSize: l.fileSize || "",
-        videoUrl: l.videoUrl || "",
-      })),
-    }));
-    const { course: updated } = saveInstructorCourse(
-      { ...course, curriculum: curriculumPayload },
-      user
-    );
-    setCourse(updated);
-    if (successMessage) toast.success(successMessage);
-  };
-
-  // Full course edit submit via CreateCourseModal
+  // Edit Full Course (PATCH /courses/:courseId)
   const handleEditCourseSubmit = async (modalData) => {
     if (!course) return;
-    const nextStatus = approved ? course.status : "pending";
-    const { course: updated } = await createCourseFromModal(modalData, {
-      status: nextStatus,
-      user,
-    });
+    const nextStatus = approved ? course.status : "published";
+    const payload = buildCourseApiPayload(modalData, nextStatus);
+    const updated = await updateInstructorCourseApi(course.id, payload, user);
     setCourse(updated);
-    toast.success(
-      approved
-        ? `Updated "${updated.title}"!`
-        : `Updated & submitted "${updated.title}" for Admin approval!`
-    );
+    toast.success(`Updated "${updated?.title || modalData.heading}"!`);
   };
 
   const handleEditCourseDraft = async (modalData) => {
     if (!course) return;
-    const { course: updated } = await createCourseFromModal(modalData, {
-      status: approved ? course.status : "draft",
-      user,
-    });
+    const payload = buildCourseApiPayload(modalData, "draft");
+    const updated = await updateInstructorCourseApi(course.id, payload, user);
     setCourse(updated);
-    toast.info(`Saved updates to "${updated.title}".`);
+    toast.info(`Saved draft updates to "${updated?.title || modalData.heading}".`);
   };
 
-  const handleSubmitForApproval = () => {
+  const handlePublishCourse = async () => {
     if (!course) return;
-    const updatedList = submitInstructorCourseForApproval(course.id, user);
-    const updated = updatedList.find((c) => c.id === course.id);
-    if (updated) setCourse(updated);
-    toast.success(`Submitted "${course.title}" for Admin approval!`);
+    try {
+      const updated = await updateInstructorCourseApi(
+        course.id,
+        { status: "published" },
+        user
+      );
+      setCourse(updated);
+      toast.success(`Published "${updated?.title || course.title}"!`);
+    } catch (err) {
+      toast.error(err?.message || "Failed to publish course.");
+    }
   };
 
-  // Chapter Handlers
+  const handleDeleteCourse = async () => {
+    if (!course) return;
+    setDeletingCourse(true);
+    try {
+      await deleteInstructorCourseApi(course.id);
+      toast.success(`Deleted "${course.title}".`);
+      navigate("/instructor/courses", { replace: true });
+    } catch (err) {
+      toast.error(err?.message || "Failed to delete course.");
+    } finally {
+      setDeletingCourse(false);
+      setDeleteCourseOpen(false);
+    }
+  };
+
+  // Chapter Handlers (POST/GET/PATCH/DELETE /lessons)
   const handleOpenAddChapter = () => {
     setChapterDialog({
       mode: "add",
+      id: "",
       index: chapters.length,
+      order: chapters.length + 1,
       title: "",
       price: "",
+      resourceUrl: "",
     });
   };
 
-  const handleOpenEditChapter = (chapter, chapterIdx) => {
+  const handleOpenEditChapter = async (chapter, chapterIdx) => {
+    const initialResUrl = chapter.resources?.[0]?.url || "";
     setChapterDialog({
       mode: "edit",
+      id: chapter.id,
       index: chapterIdx,
-      title: chapter.title,
-      price: chapter.price !== undefined && chapter.price !== null ? String(chapter.price) : "",
+      order: chapter.order || chapterIdx + 1,
+      title: chapter.title || chapter.heading || "",
+      price:
+        chapter.price !== undefined && chapter.price !== null
+          ? String(chapter.price)
+          : "",
+      resourceUrl: initialResUrl,
     });
+
+    try {
+      const latest = await fetchChapterByIdApi(chapter.id);
+      if (latest) {
+        setChapterDialog((prev) =>
+          prev && prev.id === chapter.id
+            ? {
+                ...prev,
+                title: latest.title || prev.title,
+                price:
+                  latest.price !== undefined && latest.price !== null
+                    ? String(latest.price)
+                    : prev.price,
+                order: latest.order || prev.order,
+                resourceUrl: latest.resources?.[0]?.url || prev.resourceUrl,
+              }
+            : prev
+        );
+      }
+    } catch {
+      // Keep current chapter values if single-item refresh fails
+    }
   };
 
-  const handleSaveChapter = (e) => {
+  const handleSaveChapter = async (e) => {
     e.preventDefault();
-    if (!chapterDialog.title.trim()) {
+    if (!course || !chapterDialog) return;
+
+    const cleanTitle = chapterDialog.title.trim();
+    if (!cleanTitle) {
       toast.error("Chapter title is required.");
       return;
     }
+
     const rawPrice = String(chapterDialog.price ?? "").trim();
     const parsedPrice = Number(rawPrice);
     if (rawPrice === "" || Number.isNaN(parsedPrice) || parsedPrice < 0) {
       toast.error("Chapter price is required.");
       return;
     }
-    const price = Math.max(0, parsedPrice);
-    const nextChapters = [...chapters];
 
-    if (chapterDialog.mode === "add") {
-      nextChapters.push({
-        id: `ch-${Date.now().toString(36)}`,
-        number: String(nextChapters.length + 1).padStart(2, "0"),
-        title: chapterDialog.title.trim(),
-        duration: "",
-        price,
-        lessons: [],
-      });
-      persistCurriculum(nextChapters, "Chapter added with pricing!");
-    } else {
-      const idx = chapterDialog.index;
-      nextChapters[idx] = {
-        ...nextChapters[idx],
-        title: chapterDialog.title.trim(),
-        price,
-      };
-      persistCurriculum(nextChapters, "Chapter details & price updated!");
+    const cleanResourceUrl = String(chapterDialog.resourceUrl || "").trim();
+    const resources = cleanResourceUrl
+      ? [
+          {
+            url: cleanResourceUrl,
+            publicId: buildMediaPublicId(cleanResourceUrl, "lessons/res"),
+          },
+        ]
+      : [];
+
+    setSavingChapter(true);
+    try {
+      if (chapterDialog.mode === "add") {
+        const created = await createChapterApi({
+          course: course.id,
+          heading: cleanTitle,
+          price: Math.max(0, parsedPrice),
+          order: chapterDialog.order || chapters.length + 1,
+          resources,
+        });
+        setChapters((prev) => [
+          ...prev,
+          { ...created, lessons: created.lessons || [] },
+        ]);
+        toast.success("Chapter added with pricing!");
+      } else {
+        const idx = chapterDialog.index;
+        const existingLessons = chapters[idx]?.lessons || [];
+        const updated = await updateChapterApi(chapterDialog.id, {
+          heading: cleanTitle,
+          price: Math.max(0, parsedPrice),
+          order: chapterDialog.order || idx + 1,
+          resources,
+        });
+        setChapters((prev) =>
+          prev.map((ch, i) =>
+            i === idx ? { ...updated, lessons: existingLessons } : ch
+          )
+        );
+        toast.success("Chapter details & price updated!");
+      }
+      setChapterDialog(null);
+    } catch (err) {
+      toast.error(err?.message || "Failed to save chapter.");
+    } finally {
+      setSavingChapter(false);
     }
-    setChapterDialog(null);
   };
 
-  const handleDeleteChapter = (chapter, chapterIdx) => {
-    const nextChapters = chapters
-      .filter((_, idx) => idx !== chapterIdx)
-      .map((ch, idx) => ({
-        ...ch,
-        number: String(idx + 1).padStart(2, "0"),
-      }));
-    persistCurriculum(nextChapters, `Removed chapter "${chapter.title}"`);
+  const handleDeleteChapter = async (chapter) => {
+    try {
+      await deleteChapterApi(chapter.id);
+      setChapters((prev) =>
+        prev
+          .filter((ch) => ch.id !== chapter.id)
+          .map((ch, idx) => ({
+            ...ch,
+            number: String(idx + 1).padStart(2, "0"),
+          }))
+      );
+      toast.success(`Removed chapter "${chapter.title}"`);
+    } catch (err) {
+      toast.error(err?.message || "Failed to delete chapter.");
+    }
   };
 
-  // Lesson Handlers
+  // Lesson / Video Handlers (POST/GET/PATCH/DELETE /videos)
   const handleOpenAddLesson = (chapter, chapterIdx) => {
+    if (!chapter) {
+      toast.info("Please create a chapter first before adding lessons.");
+      return;
+    }
     if (!approved) {
-      toast.info("Adding lessons/videos unlocks after Admin approval.");
+      toast.info("Adding lessons/videos unlocks after course approval.");
       return;
     }
     setLessonDialog({
       mode: "add",
       chapterIdx,
+      chapterId: chapter.id,
       lessonIdx: (chapter.lessons || []).length,
+      order: (chapter.lessons || []).length + 1,
       id: "",
       title: "",
+      description: "",
       duration: "",
       videoName: "",
       videoUrl: "",
+      videoPublicId: "",
+      resourceUrl: "",
       fileSize: "",
       objectUrl: "",
-      free: (chapter.lessons || []).length === 0,
     });
   };
 
-  const handleOpenEditLesson = (chapter, chapterIdx, lesson, lessonIdx) => {
+  const handleOpenEditLesson = async (chapter, chapterIdx, lesson, lessonIdx) => {
     setLessonDialog({
       mode: "edit",
       chapterIdx,
+      chapterId: chapter.id,
       lessonIdx,
+      order: lesson.order || lessonIdx + 1,
       id: lesson.id,
-      title: lesson.title || "",
+      title: lesson.title || lesson.heading || "",
+      description: lesson.description || "",
       duration: lesson.duration || "",
       videoName: lesson.videoName || "",
-      videoUrl: lesson.videoUrl || "",
+      videoUrl: lesson.videoUrl || lesson.video?.url || "",
+      videoPublicId: lesson.video?.publicId || "",
+      resourceUrl: lesson.resources?.[0]?.url || "",
       fileSize: lesson.fileSize || "",
       objectUrl: "",
-      free: Boolean(lesson.free),
     });
+
+    try {
+      const latest = await fetchVideoByIdApi(lesson.id);
+      if (latest) {
+        setLessonDialog((prev) =>
+          prev && prev.id === lesson.id
+            ? {
+                ...prev,
+                title: latest.title || prev.title,
+                description: latest.description || prev.description,
+                duration: latest.duration || prev.duration,
+                videoUrl: latest.videoUrl || prev.videoUrl,
+                videoPublicId: latest.video?.publicId || prev.videoPublicId,
+                resourceUrl: latest.resources?.[0]?.url || prev.resourceUrl,
+                order: latest.order || prev.order,
+              }
+            : prev
+        );
+      }
+    } catch {
+      // Keep current lesson state if single-item refresh fails
+    }
   };
 
   const handleLessonVideoSelect = async (e) => {
@@ -277,94 +438,137 @@ export const InstructorCourseDetails = () => {
       objectUrl: meta.objectUrl,
     }));
     setReadingVideo(false);
-    toast.success(`Loaded "${file.name}" (${meta.duration})`);
+    toast.success(`Loaded "${file.name}" metadata (${meta.duration})`);
   };
 
-  const handleSaveLesson = (e) => {
+  const handleSaveLesson = async (e) => {
     e.preventDefault();
-    if (!lessonDialog.title.trim()) {
+    if (!lessonDialog) return;
+
+    const cleanTitle = lessonDialog.title.trim();
+    const cleanDescription = lessonDialog.description.trim();
+    const cleanVideoUrl = lessonDialog.videoUrl.trim();
+    const durationSeconds = parseDurationToSeconds(lessonDialog.duration);
+
+    if (!cleanTitle) {
       toast.error("Lesson title is required.");
       return;
     }
-    if (
-      lessonDialog.mode === "add" &&
-      !lessonDialog.videoName &&
-      !lessonDialog.objectUrl
-    ) {
-      toast.error("Please upload a lesson video file.");
+    if (!cleanDescription) {
+      toast.error("Lesson description is required.");
       return;
     }
-    if (!lessonDialog.videoUrl.trim()) {
-      toast.error("Referral link is required.");
+    if (!cleanVideoUrl) {
+      toast.error("Referral link (video URL) is required.");
       return;
     }
-    if (!lessonDialog.duration.trim()) {
-      toast.error("Lesson duration is required.");
+    if (durationSeconds <= 0) {
+      toast.error("Valid lesson duration is required (e.g. 07:00 or 420).");
       return;
-    }
-    const lessonId =
-      lessonDialog.id ||
-      `vid-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    if (lessonDialog.objectUrl) {
-      registerSessionVideoUrl(lessonId, lessonDialog.objectUrl);
     }
 
-    const nextChapters = [...chapters];
-    const targetChapter = nextChapters[lessonDialog.chapterIdx];
-    const currentLessons = [...(targetChapter.lessons || [])];
+    const cleanResourceUrl = String(lessonDialog.resourceUrl || "").trim();
+    const resources = cleanResourceUrl
+      ? [
+          {
+            url: cleanResourceUrl,
+            publicId: buildMediaPublicId(cleanResourceUrl, "videos/res"),
+          },
+        ]
+      : [];
 
-    const updatedLesson = {
-      id: lessonId,
-      number: String(
-        (lessonDialog.mode === "add"
-          ? currentLessons.length
-          : lessonDialog.lessonIdx) + 1
-      ).padStart(2, "0"),
-      title: lessonDialog.title.trim(),
-      duration: lessonDialog.duration.trim(),
-      videoName: lessonDialog.videoName || "",
-      fileSize: lessonDialog.fileSize || "",
-      videoUrl: lessonDialog.videoUrl.trim(),
-      free: Boolean(lessonDialog.free),
+    const videoPayload = {
+      url: cleanVideoUrl,
+      publicId:
+        lessonDialog.videoPublicId ||
+        buildMediaPublicId(cleanVideoUrl, "videos/vid"),
     };
 
-    if (lessonDialog.mode === "add") {
-      currentLessons.push(updatedLesson);
-    } else {
-      currentLessons[lessonDialog.lessonIdx] = updatedLesson;
+    setSavingLesson(true);
+    try {
+      if (lessonDialog.mode === "add") {
+        const created = await createVideoApi({
+          lesson: lessonDialog.chapterId,
+          heading: cleanTitle,
+          description: cleanDescription,
+          video: videoPayload,
+          resources,
+          duration: durationSeconds,
+          order: lessonDialog.order,
+        });
+        if (lessonDialog.objectUrl) {
+          registerSessionVideoUrl(created.id, lessonDialog.objectUrl);
+        }
+        setChapters((prev) =>
+          prev.map((ch, idx) =>
+            idx === lessonDialog.chapterIdx
+              ? { ...ch, lessons: [...(ch.lessons || []), created] }
+              : ch
+          )
+        );
+        toast.success(`Added lesson "${created.title}"!`);
+      } else {
+        const updated = await updateVideoApi(lessonDialog.id, {
+          heading: cleanTitle,
+          description: cleanDescription,
+          video: videoPayload,
+          resources,
+          duration: durationSeconds,
+          order: lessonDialog.order,
+        });
+        if (lessonDialog.objectUrl) {
+          registerSessionVideoUrl(updated.id, lessonDialog.objectUrl);
+        }
+        setChapters((prev) =>
+          prev.map((ch, idx) =>
+            idx === lessonDialog.chapterIdx
+              ? {
+                  ...ch,
+                  lessons: (ch.lessons || []).map((l, lIdx) =>
+                    lIdx === lessonDialog.lessonIdx ? updated : l
+                  ),
+                }
+              : ch
+          )
+        );
+        toast.success(`Updated lesson "${updated.title}"!`);
+      }
+      setLessonDialog(null);
+    } catch (err) {
+      toast.error(err?.message || "Failed to save lesson.");
+    } finally {
+      setSavingLesson(false);
     }
-
-    nextChapters[lessonDialog.chapterIdx] = {
-      ...targetChapter,
-      lessons: currentLessons,
-    };
-
-    persistCurriculum(
-      nextChapters,
-      lessonDialog.mode === "add"
-        ? `Added lesson "${updatedLesson.title}"!`
-        : `Updated lesson "${updatedLesson.title}"!`
-    );
-    setLessonDialog(null);
   };
 
-  const handleDeleteLesson = (chapter, chapterIdx, lesson) => {
-    const nextChapters = [...chapters];
-    const filteredLessons = (nextChapters[chapterIdx].lessons || [])
-      .filter((l) => l.id !== lesson.id)
-      .map((l, idx) => ({
-        ...l,
-        number: String(idx + 1).padStart(2, "0"),
-      }));
-    nextChapters[chapterIdx] = {
-      ...nextChapters[chapterIdx],
-      lessons: filteredLessons,
-    };
-    persistCurriculum(nextChapters, `Removed lesson "${lesson.title}"`);
+  const handleDeleteLesson = async (chapter, chapterIdx, lesson) => {
+    try {
+      await deleteVideoApi(lesson.id);
+      setChapters((prev) =>
+        prev.map((ch, idx) => {
+          if (idx !== chapterIdx) return ch;
+          const nextLessons = (ch.lessons || [])
+            .filter((l) => l.id !== lesson.id)
+            .map((l, lIdx) => ({
+              ...l,
+              number: String(lIdx + 1).padStart(2, "0"),
+            }));
+          return { ...ch, lessons: nextLessons };
+        })
+      );
+      toast.success(`Removed lesson "${lesson.title}"`);
+    } catch (err) {
+      toast.error(err?.message || "Failed to delete lesson.");
+    }
   };
 
   const handleOpenPreview = (lesson = null) => {
-    setActiveLesson(lesson || previewLessons[0]);
+    const target = lesson || previewLessons[0];
+    if (!target || !target.videoUrl) {
+      toast.info("Add a hosted intro or lesson video URL first to preview.");
+      return;
+    }
+    setActiveLesson(target);
     setVideoModalOpen(true);
   };
 
@@ -374,7 +578,7 @@ export const InstructorCourseDetails = () => {
       onSearchChange={setSearchQuery}
     >
       <div className="flex min-w-0 flex-col space-y-4 p-3.5 sm:space-y-6 sm:p-6 lg:h-full lg:p-7">
-        {/* Header Row matching AdminCourseDetails */}
+        {/* Header Row */}
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <Breadcrumbs
             items={[
@@ -391,11 +595,11 @@ export const InstructorCourseDetails = () => {
               {(statusKey === "draft" || statusKey === "rejected") && (
                 <button
                   type="button"
-                  onClick={handleSubmitForApproval}
+                  onClick={handlePublishCourse}
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
                 >
                   <Send className="h-3.5 w-3.5" />
-                  Submit for Approval
+                  Publish Course
                 </button>
               )}
 
@@ -411,7 +615,7 @@ export const InstructorCourseDetails = () => {
               ) : (
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
                   <Lock className="h-3.5 w-3.5" />
-                  Awaiting Admin Approval
+                  Publish to add videos
                 </span>
               )}
 
@@ -423,38 +627,66 @@ export const InstructorCourseDetails = () => {
                 <Edit3 className="h-3.5 w-3.5" />
                 Edit Course
               </button>
+
+              <button
+                type="button"
+                onClick={() => setDeleteCourseOpen(true)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete
+              </button>
             </div>
           )}
         </div>
 
-        {!course ? (
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-10 text-center">
-            <BookOpen className="mx-auto h-10 w-10 text-slate-300" />
+        {loading ? (
+          <div className="flex flex-1 flex-col items-center justify-center py-20 text-sm text-slate-400">
+            <RefreshCw className="mb-2.5 h-6 w-6 animate-spin text-[#f0440a]" />
+            Loading course details...
+          </div>
+        ) : loadError || !course ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50/60 p-10 text-center">
+            {loadError ? (
+              <AlertCircle className="mx-auto h-10 w-10 text-red-500" />
+            ) : (
+              <BookOpen className="mx-auto h-10 w-10 text-slate-300" />
+            )}
             <h1 className="headfont mt-3 text-lg font-bold text-slate-900">
-              Course not found
+              {loadError ? "Unable to load course" : "Course not found"}
             </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              This course may have been removed or moved to another workspace.
+            <p className="mt-1 text-sm text-slate-600">
+              {loadError || "This course may have been removed."}
             </p>
-            <Link
-              to="/instructor/courses"
-              className="mt-5 inline-flex items-center justify-center rounded-full bg-[#f0440a] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#cf3607]"
-            >
-              Back to Courses
-            </Link>
+            <div className="mt-5 flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={loadCourseAndChapters}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Retry
+              </button>
+              <Link
+                to="/instructor/courses"
+                className="inline-flex items-center justify-center rounded-full bg-[#f0440a] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#cf3607]"
+              >
+                Back to Courses
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="grid min-w-0 grid-cols-1 items-stretch gap-4 sm:gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
-            {/* Left: Identical Admin CourseDetailsSidebarCard */}
+            {/* Left: Course Details Card */}
             <div className="min-w-0 lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-1">
               <CourseDetailsSidebarCard
-                course={course}
+                course={{ ...course, chapters }}
                 enableAdminInstructorLink={false}
                 onPreviewClick={() => handleOpenPreview(previewLessons[0])}
               />
             </div>
 
-            {/* Right: Course Curriculum with Chapter Prices + Chapter & Lesson Editing */}
+            {/* Right: Course Curriculum with Chapter Prices & Videos */}
             <div className="min-w-0 lg:col-span-5 lg:h-full lg:overflow-y-auto lg:pr-1">
               <CourseCurriculumSection
                 course={course}
@@ -472,8 +704,7 @@ export const InstructorCourseDetails = () => {
                     id: lesson.id,
                     title: lesson.title,
                     duration: lesson.duration,
-                    videoUrl:
-                      getLessonVideoUrl(lesson) || DEFAULT_PREVIEW_VIDEO,
+                    videoUrl: getLessonVideoUrl(lesson) || lesson.videoUrl || "",
                   })
                 }
               />
@@ -501,7 +732,46 @@ export const InstructorCourseDetails = () => {
         onSaveDraft={handleEditCourseDraft}
       />
 
-      {/* Chapter Add / Edit (Title, Chapter Price) Modal */}
+      {/* Delete Course Confirmation Modal */}
+      {deleteCourseOpen && course && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm delete course"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <h2 className="headfont text-lg font-bold text-slate-900">
+              Delete this course?
+            </h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+              This will permanently remove{" "}
+              <strong className="text-slate-800">{course.title}</strong> along with
+              its chapters and lessons.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingCourse}
+                onClick={() => setDeleteCourseOpen(false)}
+                className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingCourse}
+                onClick={handleDeleteCourse}
+                className="cursor-pointer rounded-full bg-red-600 px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-red-700 disabled:opacity-60"
+              >
+                {deletingCourse ? "Deleting..." : "Delete Course"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Chapter Add / Edit Modal (POST/PATCH /lessons) */}
       {chapterDialog && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
@@ -520,7 +790,7 @@ export const InstructorCourseDetails = () => {
                   : `Edit Chapter ${String(chapterDialog.index + 1).padStart(2, "0")}`}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Configure chapter name and chapter price. All fields are required.
+                Configure chapter name and chapter price. Mandatory fields are required.
               </p>
             </div>
 
@@ -538,7 +808,7 @@ export const InstructorCourseDetails = () => {
                     title: e.target.value,
                   }))
                 }
-                placeholder="e.g. Quadratic Equations & Roots"
+                placeholder="e.g. Lesson 1: Introduction to Fractions"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#f0440a] focus:bg-white"
               />
             </div>
@@ -563,9 +833,28 @@ export const InstructorCourseDetails = () => {
               />
             </div>
 
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Chapter Notes / Resource URL
+              </label>
+              <input
+                type="url"
+                value={chapterDialog.resourceUrl || ""}
+                onChange={(e) =>
+                  setChapterDialog((prev) => ({
+                    ...prev,
+                    resourceUrl: e.target.value,
+                  }))
+                }
+                placeholder="https://res.cloudinary.com/.../notes.pdf"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs outline-none focus:border-[#f0440a] focus:bg-white"
+              />
+            </div>
+
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={savingChapter}
                 onClick={() => setChapterDialog(null)}
                 className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
@@ -573,16 +862,21 @@ export const InstructorCourseDetails = () => {
               </button>
               <button
                 type="submit"
-                className="cursor-pointer rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#cf3607]"
+                disabled={savingChapter}
+                className="cursor-pointer rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#cf3607] disabled:opacity-60"
               >
-                {chapterDialog.mode === "add" ? "Add Chapter" : "Save Chapter"}
+                {savingChapter
+                  ? "Saving..."
+                  : chapterDialog.mode === "add"
+                    ? "Add Chapter"
+                    : "Save Chapter"}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Lesson Add / Edit Modal */}
+      {/* Lesson Add / Edit Modal (POST/PATCH /videos) */}
       {lessonDialog && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
@@ -592,7 +886,7 @@ export const InstructorCourseDetails = () => {
         >
           <form
             onSubmit={handleSaveLesson}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            className="max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
           >
             <div>
               <h2 className="headfont text-lg font-bold text-slate-900">
@@ -622,24 +916,41 @@ export const InstructorCourseDetails = () => {
                     title: e.target.value,
                   }))
                 }
-                placeholder="e.g. Introduction & Core Concepts"
+                placeholder="e.g. Part 1: What is a Fraction?"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#f0440a] focus:bg-white"
               />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-700">
-                Lesson Video *
+                Description *
               </label>
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center">
+              <textarea
+                required
+                rows={2}
+                value={lessonDialog.description}
+                onChange={(e) =>
+                  setLessonDialog((prev) => ({
+                    ...prev,
+                    description: e.target.value,
+                  }))
+                }
+                placeholder="Visual explanation of numerators and denominators."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-[#f0440a] focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Lesson Video Metadata
+              </label>
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3.5 text-center">
                 <Film className="mx-auto h-5 w-5 text-[#f0440a]" />
                 <p className="mt-1 text-xs font-bold text-slate-800">
                   {readingVideo
                     ? "Reading video duration..."
                     : lessonDialog.videoName ||
-                      (lessonDialog.mode === "edit"
-                        ? "Current lesson video linked (upload to replace)"
-                        : "Upload lesson video *")}
+                      "Optional: pick video file to read title & duration"}
                 </p>
                 <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-slate-900 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#f0440a]">
                   <Upload className="h-3.5 w-3.5" />
@@ -669,7 +980,7 @@ export const InstructorCourseDetails = () => {
                       videoUrl: e.target.value,
                     }))
                   }
-                  placeholder="https://..."
+                  placeholder="https://res.cloudinary.com/.../video.mp4"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#f0440a]"
                 />
               </div>
@@ -688,30 +999,34 @@ export const InstructorCourseDetails = () => {
                       duration: e.target.value,
                     }))
                   }
-                  placeholder="e.g. 12:00"
+                  placeholder="e.g. 07:00 or 420"
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#f0440a]"
                 />
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                Worksheet / Resource URL
+              </label>
               <input
-                type="checkbox"
-                checked={lessonDialog.free}
+                type="url"
+                value={lessonDialog.resourceUrl || ""}
                 onChange={(e) =>
                   setLessonDialog((prev) => ({
                     ...prev,
-                    free: e.target.checked,
+                    resourceUrl: e.target.value,
                   }))
                 }
-                className="h-4 w-4 rounded accent-[#f0440a]"
+                placeholder="https://res.cloudinary.com/.../worksheet.pdf"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs outline-none focus:border-[#f0440a]"
               />
-              Mark as free preview lesson
-            </label>
+            </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={savingLesson}
                 onClick={() => setLessonDialog(null)}
                 className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
               >
@@ -719,9 +1034,14 @@ export const InstructorCourseDetails = () => {
               </button>
               <button
                 type="submit"
-                className="cursor-pointer rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#cf3607]"
+                disabled={savingLesson}
+                className="cursor-pointer rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#cf3607] disabled:opacity-60"
               >
-                {lessonDialog.mode === "add" ? "Add Lesson" : "Save Lesson"}
+                {savingLesson
+                  ? "Saving..."
+                  : lessonDialog.mode === "add"
+                    ? "Add Lesson"
+                    : "Save Lesson"}
               </button>
             </div>
           </form>

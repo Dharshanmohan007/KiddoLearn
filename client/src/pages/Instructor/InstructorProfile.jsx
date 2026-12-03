@@ -1,13 +1,11 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import InstructorDetailsCard from "../../components/Admin/InstructorDetailsCard";
 import { useAuth } from "../../context/AuthContext";
-import {
-  getApprovalStatus,
-  getInstructorCourses,
-} from "../../services/instructorCourseService";
+import { fetchMyInstructorCourses } from "../../services/instructorApiService";
+import { getApprovalStatus } from "../../services/instructorCourseService";
 
 /**
  * Logged-in Instructor's Profile page reusing the shared InstructorDetailsCard
@@ -16,10 +14,14 @@ import {
 export default function InstructorProfile() {
   const navigate = useNavigate();
   const { user, loading, refreshUser } = useAuth();
+  const [rawCourses, setRawCourses] = useState([]);
 
   useEffect(() => {
     refreshUser?.({ silent: true });
-  }, [refreshUser]);
+    fetchMyInstructorCourses(user)
+      .then(setRawCourses)
+      .catch(() => setRawCourses([]));
+  }, [refreshUser, user]);
 
   const instructorRecord = useMemo(() => {
     if (!user) return null;
@@ -58,20 +60,20 @@ export default function InstructorProfile() {
       user?.name ||
       "Instructor";
 
-    return getInstructorCourses(user).map((course) => ({
+    return rawCourses.map((course) => ({
       ...course,
-      grade: course.grade || course.gradeLabel || "Std 1 – 5",
+      grade: course.grade || course.eduLevel || course.gradeLabel || "All Levels",
       eduCategory: course.eduCategory || course.category || "Curriculum",
       enrollments: course.enrollments ?? course.enrolledCount ?? 0,
       reviews: course.reviews ?? course.reviewCount ?? "0",
-      price: course.price || (course.fee ? `₹${course.fee}` : "Free"),
+      price: course.price || (course.fee ? `₹${course.fee}` : "Chapter-wise"),
       status: getApprovalStatus(course),
       instructor:
         typeof course.instructor === "string"
           ? course.instructor
           : course.instructor?.name || fullName,
     }));
-  }, [user]);
+  }, [rawCourses, user]);
 
   return (
     <InstructorLayout>

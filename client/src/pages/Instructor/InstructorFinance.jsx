@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import {
   BookOpen,
@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
 import { useAuth } from "../../context/AuthContext";
-import { getInstructorCourses } from "../../services/instructorCourseService";
+import { fetchMyInstructorCourses } from "../../services/instructorApiService";
 import {
   exportFinanceReportCsv,
   formatInrAmount,
@@ -46,8 +46,13 @@ export const InstructorFinance = () => {
   const [purchaseFilter, setPurchaseFilter] = useState("all");
   const [startDate, setStartDate] = useState(initialDates.startDate);
   const [endDate, setEndDate] = useState(initialDates.endDate);
+  const [instructorCourses, setInstructorCourses] = useState([]);
 
-  const instructorCourses = useMemo(() => getInstructorCourses(user), [user]);
+  useEffect(() => {
+    fetchMyInstructorCourses(user)
+      .then(setInstructorCourses)
+      .catch(() => setInstructorCourses([]));
+  }, [user]);
   const allTransactions = useMemo(
     () => getInstructorFinanceTransactions(user, instructorCourses),
     [user, instructorCourses]
