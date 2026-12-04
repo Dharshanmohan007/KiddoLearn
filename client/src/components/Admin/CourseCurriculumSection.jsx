@@ -87,7 +87,7 @@ export default function CourseCurriculumSection({
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               {chapters.length} Chapters • {totalLessons} Lessons •{" "}
-              {course?.duration || "21h"} total length
+              {course?.duration || "Self-paced"} total length
             </p>
           </div>
 
@@ -252,19 +252,19 @@ export default function CourseCurriculumSection({
                                 purchaseState.onUnlockChapter?.(chapter);
                               }
                             }}
-                            title={`Unlock "${chapter.title}" for ₹${chapter.price ?? 199}`}
+                            title={`Unlock "${chapter.title}" for ₹${chapter.price ?? 0}`}
                             className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#f0440a]/30 bg-[#f0440a]/10 px-2.5 py-1 text-[11px] font-bold text-[#f0440a] transition hover:bg-[#f0440a] hover:text-white"
                           >
                             <Lock className="h-3 w-3" />
                             <span>
                               {purchaseState.unlockButtonPrefix || "Buy"} ₹
-                              {chapter.price ?? 199}
+                              {chapter.price ?? 0}
                             </span>
                           </span>
                         )
                       ) : (
                         <span className="inline-flex items-center rounded-full border border-[#f0440a]/25 bg-[#f0440a]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#f0440a]">
-                          ₹{chapter.price ?? 199}
+                          ₹{chapter.price ?? 0}
                         </span>
                       )}
                       <span className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-600">

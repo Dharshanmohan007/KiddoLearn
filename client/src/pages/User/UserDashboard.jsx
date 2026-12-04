@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import UserLayout from "../../components/User/UserLayout";
 import WelcomeCard from "../../components/Admin/WelcomeCard";
@@ -6,8 +6,14 @@ import StackCards from "../../components/common/StackCards";
 import CourseStatus from "../../components/Admin/CourseStatus";
 import CourseEnrollmentGraph from "../../components/Instructor/CourseEnrollmentGraph";
 import CourseProgressCard from "../../components/User/CourseProgressCard";
-import { COURSES } from "../../data/coursesData";
-import { getMyLearningCourses, getSavedCourseIds } from "../../services/learningService";
+import { useAuth } from "../../context/AuthContext";
+import {
+  buildMyLearningEntries,
+  fetchEnrolledCoursesApi,
+  fetchMyProgressApi,
+  fetchPublishedCoursesApi,
+  fetchSavedCoursesApi,
+} from "../../services/studentApiService";
 
 const SEGMENT_PATTERNS = ["vstripe", "dstripe", "dstripe-soft"];
 
@@ -19,11 +25,16 @@ const formatStudyHours = (minutes) => {
 };
 
 const buildSubjectSegments = (entries) => {
-  const sourceCourses = entries.length > 0 ? entries.map((entry) => entry.course) : COURSES;
+  const sourceCourses = entries.map((entry) => entry.course).filter(Boolean);
+  if (sourceCourses.length === 0) return [];
   const counts = new Map();
 
   sourceCourses.forEach((course) => {
-    const label = course?.subject || "General";
+    const label =
+      course?.subject ||
+      course?.specialization ||
+      course?.category ||
+      "General";
     counts.set(label, (counts.get(label) || 0) + 1);
   });
 
@@ -60,31 +71,94 @@ const buildCourseProgressItems = (purchasedEntries) =>
   }));
 
 export const UserDashboard = () => {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
+  const [myLearningEntries, setMyLearningEntries] = useState([]);
+  const [savedCourseIds, setSavedCourseIds] = useState([]);
+  const [allCatalogCourses, setAllCatalogCourses] = useState([]);
 
-  const myLearningEntries = useMemo(() => getMyLearningCourses(), []);
-  const savedCourseIds = useMemo(() => getSavedCourseIds(), []);
+  useEffect(() => {
+    let active = true;
+    Promise.allSettled([
+      fetchMyProgressApi(user),
+      fetchEnrolledCoursesApi(user),
+      fetchSavedCoursesApi(user),
+      fetchPublishedCoursesApi(user),
+    ]).then(([progressRes, enrolledRes, savedRes, catalogRes]) => {
+      if (!active) return;
+
+      const progressItems =
+        progressRes.status === "fulfilled" && Array.isArray(progressRes.value)
+          ? progressRes.value
+          : [];
+      const enrolledCourses =
+        enrolledRes.status === "fulfilled" && Array.isArray(enrolledRes.value)
+          ? enrolledRes.value
+          : [];
+      const savedCourses =
+        savedRes.status === "fulfilled" && Array.isArray(savedRes.value)
+          ? savedRes.value
+          : [];
+      const publishedCourses =
+        catalogRes.status === "fulfilled" && Array.isArray(catalogRes.value)
+          ? catalogRes.value
+          : [];
+
+      setMyLearningEntries(
+        buildMyLearningEntries({ progressItems, enrolledCourses, user })
+      );
+      setSavedCourseIds(savedCourses.map((c) => c.id));
+
+      const enrolledIdsSet = new Set(enrolledCourses.map((c) => c.id));
+      const publishedIdsSet = new Set(publishedCourses.map((c) => c.id));
+      const mergedCatalog = [
+        ...publishedCourses.map((c) =>
+          enrolledIdsSet.has(c.id) ? { ...c, isEnrolled: true } : c
+        ),
+        ...enrolledCourses.filter((c) => !publishedIdsSet.has(c.id)),
+      ];
+      setAllCatalogCourses(mergedCatalog);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const filteredActivityCourses = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    if (!query) return COURSES;
+    if (!query) return allCatalogCourses;
 
-    const matches = COURSES.filter((course) =>
-      [course.title, course.subject, course.board, course.level, course.instructor]
+    const matches = allCatalogCourses.filter((course) =>
+      [
+        course.title,
+        course.subject,
+        course.specialization,
+        course.board,
+        course.eduCategory,
+        course.level,
+        course.eduLevel,
+        typeof course.instructor === "string"
+          ? course.instructor
+          : course.instructor?.name,
+      ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query)),
     );
 
-    return matches.length > 0 ? matches : COURSES;
-  }, [searchQuery]);
+    return matches.length > 0 ? matches : allCatalogCourses;
+  }, [allCatalogCourses, searchQuery]);
 
   const dashboardMetrics = useMemo(() => {
     const purchasedEntries = myLearningEntries.filter((entry) => entry.isPurchased);
     const enrolledIds = new Set(purchasedEntries.map((entry) => String(entry.course.id)));
 
     const savedOnlyCount = savedCourseIds.filter((id) => !enrolledIds.has(String(id))).length;
-    const catalogOnlyCount = Math.max(0, COURSES.length - enrolledIds.size - savedOnlyCount);
+    const catalogOnlyCount = Math.max(
+      0,
+      allCatalogCourses.length - enrolledIds.size - savedOnlyCount
+    );
 
     const watchedLessonsCount = myLearningEntries.reduce(
       (sum, entry) => sum + (entry.progress?.watchedCount || 0),
@@ -99,7 +173,9 @@ export const UserDashboard = () => {
       totalLessonsCount > 0 ? Math.round((watchedLessonsCount / totalLessonsCount) * 100) : 0;
 
     const totalStudyMinutes = myLearningEntries.reduce((sum, entry) => {
-      const courseMinutes = (Number(entry.course?.durationHours) || 12) * 60;
+      const courseMinutes = entry.course?.totalDuration
+        ? Number(entry.course.totalDuration) / 60
+        : 0;
       const pct = entry.progress?.percentage || 0;
       return sum + (courseMinutes * pct) / 100;
     }, 0);
@@ -114,7 +190,7 @@ export const UserDashboard = () => {
       purchasedEntries,
       segments: buildSubjectSegments(myLearningEntries),
     };
-  }, [myLearningEntries, savedCourseIds]);
+  }, [myLearningEntries, savedCourseIds, allCatalogCourses.length]);
 
   const courseProgress = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();

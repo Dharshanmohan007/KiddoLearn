@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ArrowUpRight, Bookmark, Clock, Star, Users } from "lucide-react";
+import { ArrowUpRight, Bookmark, Clock, MessageSquare, Star, Users } from "lucide-react";
 
 const CUTOUT_FILLET = {
   background:
@@ -282,6 +282,30 @@ export const CourseCard = ({
                 </span>
               )}
             </div>
+            {isPurchased &&
+              progress?.isCompleted &&
+              Number(progress?.percentage || 0) >= 100 &&
+              typeof learningInfo.onGiveFeedback === "function" && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    learningInfo.onGiveFeedback(course);
+                  }}
+                  className={`mt-2 inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                    learningInfo.myFeedback
+                      ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200/80"
+                      : "bg-[#fff6f2] text-[#f0440a] ring-1 ring-[#f0440a]/25 hover:bg-[#f0440a] hover:text-white"
+                  }`}
+                >
+                  <MessageSquare className="h-3 w-3 shrink-0" />
+                  <span>
+                    {learningInfo.myFeedback
+                      ? `Feedback (${learningInfo.myFeedback.rating}/5)`
+                      : "Give Feedback"}
+                  </span>
+                </button>
+              )}
           </div>
         ) : (
           <div>
