@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 const DEFAULT_REVENUE = [
   { month: "Jan", revenue: 142000, label: "₹1.42L", enrollments: 210 },
@@ -9,24 +9,37 @@ const DEFAULT_REVENUE = [
   { month: "Jun", revenue: 248500, label: "₹2.49L", enrollments: 365 },
 ];
 
-const BAR_COLORS = [
-  "#f0440a",
-  "#17191b",
-  "#64748b",
-  "#ff5a2a",
-  "#292d32",
-  "#f0440a",
-];
-
-function getSpirePath(x, y, width, height) {
-  return `M${x},${y + height}C${x + width / 3},${y + height} ${x + width / 2},${y + height / 3} ${x + width / 2},${y}C${x + width / 2},${y + height / 3} ${x + (2 * width) / 3},${y + height} ${x + width},${y + height}Z`;
+function getSmoothSplinePath(points) {
+  if (!points || points.length === 0) return "";
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  return points.reduce((acc, pt, idx) => {
+    if (idx === 0) return `M ${pt.x} ${pt.y}`;
+    const prev = points[idx - 1];
+    const midX = (prev.x + pt.x) / 2;
+    return `${acc} C ${midX} ${prev.y}, ${midX} ${pt.y}, ${pt.x} ${pt.y}`;
+  }, "");
 }
 
 function formatInr(val) {
   return `₹${Number(val || 0).toLocaleString("en-IN")}`;
 }
 
-export default function FinanceGraph({ data }) {
+function formatDefaultTick(tick) {
+  return tick === 0
+    ? "₹0"
+    : `₹${(tick / 100000).toFixed(tick % 100000 === 0 ? 0 : 1)}L`;
+}
+
+export default function FinanceGraph({
+  data = DEFAULT_REVENUE,
+  title = "Monthly Revenue",
+  metricFormatter = formatInr,
+  yTickFormatter = formatDefaultTick,
+  yMaxStep = 50000,
+  tooltipSuffix = "Revenue",
+  tooltipCountUnit = "enrollments",
+  ariaLabel = "Monthly trend line chart",
+}) {
   const uid = useId().replace(/:/g, "");
   const containerRef = useRef(null);
   const [size, setSize] = useState({ width: 400, height: 210 });
@@ -53,71 +66,62 @@ export default function FinanceGraph({ data }) {
     return () => ro.disconnect();
   }, []);
 
-  const latest = chartData[chartData.length - 1] || { revenue: 0 };
-  const prev = chartData[chartData.length - 2] || latest;
+  const latest = data[data.length - 1] || { revenue: 0, month: "" };
+  const prev = data[data.length - 2] || latest;
   const deltaPct = prev.revenue
     ? ((latest.revenue - prev.revenue) / prev.revenue) * 100
     : 0;
 
-  const pad = { top: 22, right: 10, bottom: 26, left: 42 };
+  const pad = { top: 20, right: 16, bottom: 26, left: 42 };
   const chartW = Math.max(120, size.width - pad.left - pad.right);
   const chartH = Math.max(80, size.height - pad.top - pad.bottom);
 
   const maxVal = useMemo(() => {
-    const raw = Math.max(100, ...chartData.map((d) => d.revenue || 0));
-    if (raw <= 1000) return Math.ceil(raw / 200) * 200;
-    if (raw <= 10000) return Math.ceil(raw / 2000) * 2000;
-    if (raw <= 100000) return Math.ceil(raw / 20000) * 20000;
-    return Math.ceil(raw / 50000) * 50000;
-  }, [chartData]);
+    const raw = Math.max(yMaxStep, ...data.map((d) => d.revenue || 0));
+    return Math.ceil(raw / yMaxStep) * yMaxStep;
+  }, [data, yMaxStep]);
 
   const yTicks = useMemo(() => {
     const step = maxVal / 4;
     return [0, step, step * 2, step * 3, maxVal];
   }, [maxVal]);
 
-  const bars = useMemo(() => {
-    const count = Math.max(1, chartData.length);
+  const points = useMemo(() => {
+    const count = Math.max(1, data.length);
     const slotW = chartW / count;
-    const barW = Math.min(54, Math.max(24, slotW * 0.68));
-    return chartData.map((d, i) => {
-      const h = Math.max(4, (d.revenue / maxVal) * chartH);
-      const x = pad.left + i * slotW + (slotW - barW) / 2;
-      const y = pad.top + chartH - h;
-      const color = BAR_COLORS[i % BAR_COLORS.length];
+    return data.map((d, i) => {
+      const ratio = Math.max(0, Math.min(1, (d.revenue || 0) / maxVal));
+      const x = pad.left + i * slotW + slotW / 2;
+      const y = pad.top + chartH - ratio * chartH;
       return {
         ...d,
         index: i,
         x,
         y,
-        width: barW,
-        height: h,
-        cx: x + barW / 2,
-        color,
-        path: getSpirePath(x, y, barW, h),
+        slotW,
       };
     });
   }, [chartData, chartW, chartH, maxVal, pad.left, pad.top]);
 
-  const activeBar = activeIdx !== null ? bars[activeIdx] : null;
+  const linePath = useMemo(() => getSmoothSplinePath(points), [points]);
+  const areaPath = useMemo(() => {
+    if (!points.length || !linePath) return "";
+    const bottomY = pad.top + chartH;
+    return `${linePath} L ${points[points.length - 1].x} ${bottomY} L ${points[0].x} ${bottomY} Z`;
+  }, [points, linePath, pad.top, chartH]);
+  const activePoint = activeIdx !== null ? points[activeIdx] : null;
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      {/* Header matching UserInstructorAreaGraph */}
+      {/* Header matching CourseEnrollmentGraph & Admin cards */}
       <div className="flex shrink-0 items-start justify-between gap-3">
         <div className="flex flex-col gap-0.5">
-          <span className="text-xs font-medium text-slate-500">
-            Monthly Revenue
-          </span>
+          <span className="text-xs font-medium text-slate-500">{title}</span>
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-              {formatInr(latest.revenue)}
+              {metricFormatter(latest.revenue)}
             </span>
-            <span
-              className={`text-xs font-semibold sm:text-sm ${
-                deltaPct >= 0 ? "text-[#f0440a]" : "text-[#f0440a]"
-              }`}
-            >
+            <span className="text-xs font-semibold text-[#f0440a] sm:text-sm">
               {deltaPct >= 0 ? "+" : ""}
               {deltaPct.toFixed(1)}% vs last month
             </span>
@@ -148,7 +152,7 @@ export default function FinanceGraph({ data }) {
         </div>
       </div>
 
-      {/* Custom Shape Spire Bar Chart */}
+      {/* Smooth Spline Line Graph */}
       <div
         ref={containerRef}
         onMouseLeave={() => setActiveIdx(null)}
@@ -159,36 +163,32 @@ export default function FinanceGraph({ data }) {
           height={size.height}
           className="block h-full w-full overflow-visible"
           role="img"
-          aria-label="Monthly revenue spire bar chart"
+          aria-label={ariaLabel}
         >
           <defs>
-            {bars.map((bar) => (
-              <linearGradient
-                key={bar.month}
-                id={`spire-${uid}-${bar.index}`}
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="1"
-              >
-                <stop offset="0%" stopColor={bar.color} stopOpacity="0.92" />
-                {/* <stop offset="55%" stopColor={bar.color} stopOpacity="0.38" /> */}
-                {/* <stop offset="100%" stopColor={bar.color} stopOpacity="0.06" /> */}
-              </linearGradient>
-            ))}
+            <linearGradient
+              id={`rev-line-${uid}`}
+              x1="0%"
+              y1="0%"
+              x2="100%"
+              y2="0%"
+            >
+              <stop offset="0%" stopColor="#ff7650" />
+              <stop offset="50%" stopColor="#f85a2d" />
+              <stop offset="100%" stopColor="#f0440a" />
+            </linearGradient>
+
+            <linearGradient id={`rev-shade-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#f0440a" stopOpacity="0.26" />
+              <stop offset="65%" stopColor="#f0440a" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#f0440a" stopOpacity="0.01" />
+            </linearGradient>
           </defs>
 
-          {/* Y-axis Grid Lines & Labels */}
+          {/* Dashed Horizontal Grid Lines & Y-axis Labels */}
           {yTicks.map((tick) => {
             const y = pad.top + chartH - (tick / maxVal) * chartH;
-            const shortLabel =
-              tick === 0
-                ? "₹0"
-                : tick >= 100000
-                  ? `₹${(tick / 100000).toFixed(tick % 100000 === 0 ? 0 : 1)}L`
-                  : tick >= 1000
-                    ? `₹${(tick / 1000).toFixed(tick % 1000 === 0 ? 0 : 1)}K`
-                    : `₹${Math.round(tick)}`;
+            const shortLabel = yTickFormatter(tick);
             return (
               <g key={tick}>
                 <line
@@ -197,8 +197,8 @@ export default function FinanceGraph({ data }) {
                   x2={pad.left + chartW}
                   y2={y}
                   stroke="currentColor"
-                  className="text-slate-200/80"
-                  strokeDasharray={tick === 0 ? undefined : "3 3"}
+                  className="text-slate-200"
+                  strokeDasharray="4 4"
                   strokeWidth="1"
                 />
                 <text
@@ -213,49 +213,86 @@ export default function FinanceGraph({ data }) {
             );
           })}
 
-          {/* Spire Bars + Colored Value Labels */}
-          {bars.map((bar) => {
-            const isActive = activeIdx === bar.index;
+          {/* Soft Orange Area Shade Under Revenue Curve */}
+          {areaPath && (
+            <path d={areaPath} fill={`url(#rev-shade-${uid})`} />
+          )}
+
+          {/* Smooth Undulating KiddoLearn Orange Spline */}
+          {linePath && (
+            <path
+              d={linePath}
+              fill="none"
+              stroke={`url(#rev-line-${uid})`}
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{
+                filter: "drop-shadow(0 3px 6px rgba(240, 68, 10, 0.18))",
+              }}
+            />
+          )}
+
+          {/* Data Point Nodes, X-axis Month Labels & Hover Hit Columns */}
+          {points.map((pt) => {
+            const isActive = activeIdx === pt.index;
             return (
               <g
-                key={bar.month}
-                onMouseEnter={() => setActiveIdx(bar.index)}
+                key={pt.month}
+                onMouseEnter={() => setActiveIdx(pt.index)}
                 className="cursor-pointer"
               >
-                {/* Invisible hover column for easy targeting */}
                 <rect
-                  x={bar.x - 4}
+                  x={pt.x - pt.slotW / 2}
                   y={pad.top}
-                  width={bar.width + 8}
-                  height={chartH}
+                  width={pt.slotW}
+                  height={chartH + 22}
                   fill="transparent"
                 />
-                <path
-                  d={bar.path}
-                  fill={`url(#spire-${uid}-${bar.index})`}
-                  // style={{
-                  //   opacity: activeIdx === null || isActive ? 1 : 0.65,
-                  //   transition: "opacity 0.2s ease-out",
-                  // }}
+
+                {isActive && (
+                  <>
+                    <line
+                      x1={pt.x}
+                      y1={pad.top}
+                      x2={pt.x}
+                      y2={pad.top + chartH}
+                      stroke="#ff7650"
+                      strokeOpacity="0.4"
+                      strokeDasharray="3 3"
+                      strokeWidth="1"
+                    />
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={12}
+                      fill="#f0440a"
+                      fillOpacity="0.14"
+                    />
+                  </>
+                )}
+
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isActive ? 7 : 5.5}
+                  fill={isActive ? "#f0440a" : "#ff5a2a"}
+                  stroke="var(--app-surface, #ffffff)"
+                  strokeWidth="2.5"
+                  style={{ transition: "r 0.15s ease-out" }}
                 />
+
                 <text
-                  x={bar.cx}
-                  y={bar.y - 6}
-                  textAnchor="middle"
-                  fill={bar.color}
-                  className="text-[10px] font-bold"
-                >
-                  {bar.label}
-                </text>
-                <text
-                  x={bar.cx}
+                  x={pt.x}
                   y={pad.top + chartH + 18}
                   textAnchor="middle"
-                  className={`text-[10px] font-medium ${
-                    isActive ? "fill-slate-900 font-bold" : "fill-slate-400"
+                  className={`text-[10px] ${
+                    isActive
+                      ? "fill-slate-900 font-bold"
+                      : "fill-slate-400 font-medium"
                   }`}
                 >
-                  {bar.month}
+                  {pt.month}
                 </text>
               </g>
             );
@@ -263,28 +300,27 @@ export default function FinanceGraph({ data }) {
         </svg>
 
         {/* Interactive Tooltip */}
-        {activeBar && (
+        {activePoint && (
           <div
             style={{
-              left: `${Math.min(Math.max(activeBar.cx, 70), size.width - 130)}px`,
-              top: `${Math.max(4, activeBar.y - 54)}px`,
+              left: `${Math.min(Math.max(activePoint.x, 76), size.width - 130)}px`,
+              top: `${Math.max(4, activePoint.y - 54)}px`,
             }}
             className="pointer-events-none absolute z-20 -translate-x-1/2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg"
           >
             <p className="font-semibold text-slate-900">
-              {activeBar.month} Revenue
+              {activePoint.month} {tooltipSuffix}
             </p>
             <div className="mt-0.5 flex items-center gap-2">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: activeBar.color }}
-              />
+              <span className="h-2 w-2 rounded-full bg-[#f0440a]" />
               <span className="font-bold text-slate-900">
-                {formatInr(activeBar.revenue)}
+                {metricFormatter(activePoint.revenue)}
               </span>
-              <span className="text-[11px] text-slate-400">
-                ({activeBar.enrollments} enrollments)
-              </span>
+              {activePoint.enrollments !== undefined && (
+                <span className="text-[11px] text-slate-400">
+                  ({activePoint.enrollments} {tooltipCountUnit})
+                </span>
+              )}
             </div>
           </div>
         )}

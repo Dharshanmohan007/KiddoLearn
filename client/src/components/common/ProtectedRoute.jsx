@@ -6,7 +6,14 @@ import { useAuth } from "../../context/AuthContext";
  * ProtectedRoute: Gated access for authenticated users with role validation
  */
 export const ProtectedRoute = ({ children, allowedRoles }) => {
-  const { user, token, loading, getRoleDashboardPath } = useAuth();
+  const {
+    user,
+    token,
+    loading,
+    getRoleDashboardPath,
+    getOnboardingPath,
+    needsOnboarding,
+  } = useAuth();
   const location = useLocation();
 
   // If initial auth token is resolving
@@ -40,6 +47,12 @@ export const ProtectedRoute = ({ children, allowedRoles }) => {
   // Check role restrictions if specified
   if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user.role)) {
     return <Navigate to={getRoleDashboardPath(user)} replace />;
+  }
+
+  // Redirect to role onboarding only when backend explicitly flags onboarding incomplete
+  const onboardingPath = getOnboardingPath(user);
+  if (needsOnboarding(user) && onboardingPath && location.pathname !== onboardingPath) {
+    return <Navigate to={onboardingPath} replace />;
   }
 
   return children;

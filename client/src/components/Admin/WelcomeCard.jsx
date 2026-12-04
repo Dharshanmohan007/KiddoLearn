@@ -1,4 +1,3 @@
-import React from "react";
 import { useAuth } from "../../context/AuthContext";
 import userHiImg from "../../assets/User_HI.svg";
 
@@ -9,12 +8,12 @@ function getGreeting() {
   return "Good Evening";
 }
 
-export default function WelcomeCard() {
+export default function WelcomeCard({ fallbackName = "Admin" }) {
   const { user } = useAuth();
   const firstName =
     user?.profile?.firstName?.trim() ||
     user?.name?.split(" ")[0] ||
-    "Admin";
+    fallbackName;
 
   const today = new Date().toLocaleDateString(undefined, {
     weekday: "short",

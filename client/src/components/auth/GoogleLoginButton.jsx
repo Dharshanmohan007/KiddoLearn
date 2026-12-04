@@ -7,7 +7,7 @@ const API_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
 export const GoogleLoginButton = ({ role = "user", onSuccess, onError }) => {
-  const { saveAuthSession, getRoleDashboardPath } = useAuth();
+  const { saveAuthSession, getPostAuthPath } = useAuth();
   const navigate = useNavigate();
   const buttonRef = useRef(null);
   const [loading, setLoading] = useState(false);
@@ -43,7 +43,7 @@ export const GoogleLoginButton = ({ role = "user", onSuccess, onError }) => {
       if (onSuccess) {
         onSuccess(data);
       } else if (data && data.user) {
-        navigate(getRoleDashboardPath(data.user));
+        navigate(getPostAuthPath(data.user));
       }
     } catch (err) {
       const errText = err.message || "Google authentication failed.";

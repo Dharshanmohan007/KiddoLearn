@@ -11,7 +11,7 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   // Directly fetch current user using stored kiddo_key on app start
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async ({ silent = false } = {}) => {
     const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
     if (!storedToken) {
       setUser(null);
@@ -20,7 +20,9 @@ export const AuthProvider = ({ children }) => {
     }
 
     try {
-      setLoading(true);
+      if (!silent) {
+        setLoading(true);
+      }
       const res = await fetch(`${API_URL}/auth/me`, {
         method: "GET",
         headers: {
@@ -33,21 +35,26 @@ export const AuthProvider = ({ children }) => {
       if (res.ok && data.success && data.user) {
         setUser(data.user);
         return data.user;
-      } else {
+      } else if (!silent) {
         // Token invalid or expired
         localStorage.removeItem(TOKEN_STORAGE_KEY);
         setToken(null);
         setUser(null);
         return null;
       }
+      return null;
     } catch (err) {
       console.warn("Session check failed:", err.message);
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-      setToken(null);
-      setUser(null);
+      if (!silent) {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        setToken(null);
+        setUser(null);
+      }
       return null;
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -87,6 +94,40 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Onboarding route selector based on user role
+  const getOnboardingPath = (userObj = user) => {
+    if (!userObj) return null;
+    switch (userObj.role) {
+      case "instructor":
+        return "/instructor/onboarding";
+      case "user":
+        return "/student/onboarding";
+      default:
+        return null;
+    }
+  };
+
+  // Only redirect to onboarding when the backend explicitly reports incomplete onboarding
+  const needsOnboarding = (userObj = user) => {
+    if (!userObj || userObj.role === "admin") return false;
+    if (typeof userObj.isOnboarded === "boolean") {
+      return !userObj.isOnboarded;
+    }
+    if (typeof userObj.onboardingCompleted === "boolean") {
+      return !userObj.onboardingCompleted;
+    }
+    return false;
+  };
+
+  // Post-authentication destination respecting backend onboarding status
+  const getPostAuthPath = (userObj = user) => {
+    if (!userObj) return "/";
+    if (needsOnboarding(userObj)) {
+      return getOnboardingPath(userObj) || getRoleDashboardPath(userObj);
+    }
+    return getRoleDashboardPath(userObj);
+  };
+
   const value = {
     token,
     user,
@@ -97,6 +138,9 @@ export const AuthProvider = ({ children }) => {
     logout,
     refreshUser,
     getRoleDashboardPath,
+    getOnboardingPath,
+    needsOnboarding,
+    getPostAuthPath,
     isAuthenticated: !!token && !!user,
   };
 

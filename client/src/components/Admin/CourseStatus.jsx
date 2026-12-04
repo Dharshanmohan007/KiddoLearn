@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 
@@ -8,7 +8,17 @@ const DEFAULT_COUNTS = {
   rejected: 8,
 };
 
-export default function CourseStatus({ counts = DEFAULT_COUNTS }) {
+const DEFAULT_LABELS = {
+  approved: "Approved",
+  pending: "Pending",
+  rejected: "Rejected",
+};
+
+export default function CourseStatus({
+  counts = DEFAULT_COUNTS,
+  viewAllTo = "/admin/courses",
+  labels = DEFAULT_LABELS,
+}) {
   const [hovered, setHovered] = useState(null);
 
   const total =
@@ -18,7 +28,7 @@ export default function CourseStatus({ counts = DEFAULT_COUNTS }) {
   const segments = [
     {
       id: "approved",
-      label: "Approved",
+      label: labels.approved || DEFAULT_LABELS.approved,
       value: counts.approved || 0,
       pct: Math.round(((counts.approved || 0) / safeTotal) * 100),
       barClass: "bg-[#f0440a]",
@@ -27,7 +37,7 @@ export default function CourseStatus({ counts = DEFAULT_COUNTS }) {
     },
     {
       id: "pending",
-      label: "Pending",
+      label: labels.pending || DEFAULT_LABELS.pending,
       value: counts.pending || 0,
       pct: Math.round(((counts.pending || 0) / safeTotal) * 100),
       barClass: "bg-slate-900",
@@ -36,7 +46,7 @@ export default function CourseStatus({ counts = DEFAULT_COUNTS }) {
     },
     {
       id: "rejected",
-      label: "Rejected",
+      label: labels.rejected || DEFAULT_LABELS.rejected,
       value: counts.rejected || 0,
       pct: Math.round(((counts.rejected || 0) / safeTotal) * 100),
       barClass: "bg-slate-400",
@@ -64,7 +74,7 @@ export default function CourseStatus({ counts = DEFAULT_COUNTS }) {
         </div>
 
         <Link
-          to="/admin/courses"
+          to={viewAllTo}
           className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-[#f0440a] transition-colors hover:bg-indigo-100"
         >
           <span>View all</span>

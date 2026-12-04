@@ -1,3 +1,4 @@
+import { ArrowUpRight, Clock, Star, Users } from "lucide-react";
 import React from "react";
 import { ArrowUpRight, Clock, RefreshCw, Users } from "lucide-react";
 import StarRating from "../common/StarRating";
@@ -20,10 +21,10 @@ export default function InstructorCoursesTab({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#f0440a]">
-            {eyebrow}
+            / Published & Drafts /
           </p>
           <h2 className="headfont mt-0.5 text-lg font-bold text-slate-900">
-            {heading} ({courses.length})
+            Instructor Courses ({courses.length})
           </h2>
         </div>
       </div>
@@ -35,13 +36,15 @@ export default function InstructorCoursesTab({
         </div>
       ) : courses.length === 0 ? (
         <div className="py-12 text-center text-sm text-slate-500">
-          {emptyText}
+          No courses published by this instructor yet.
         </div>
       ) : (
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {courses.map((course) => {
             const isPending = course.status === "pending";
-            const isApproved = course.status === "approved";
+            const isApproved =
+              course.status === "approved" || course.status === "published";
+            const isDraft = course.status === "draft";
 
             return (
               <article
@@ -66,7 +69,9 @@ export default function InstructorCoursesTab({
                           ? "bg-amber-100 text-amber-800"
                           : isApproved
                             ? "bg-emerald-100 text-emerald-800"
-                            : "bg-red-100 text-red-800"
+                            : isDraft
+                              ? "bg-slate-100 text-slate-700"
+                              : "bg-red-100 text-red-800"
                       }`}
                     >
                       {course.status}

@@ -1,5 +1,10 @@
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { Play, X } from "lucide-react";
+import CustomCourseVideoPlayer from "../User/CustomCourseVideoPlayer";
+import LessonVideoPlayer from "../User/LessonVideoPlayer";
+import { getLessonVideoUrl } from "../../services/instructorCourseService";
+import { getSampleLessonVideoUrl } from "../../services/learningService";
+import { isPrivateLessonVideo } from "../../services/lessonVideoService";
 
 const SAMPLE_VIDEO_URL =
   "https://www.w3schools.com/html/mov_bbb.mp4";
@@ -27,8 +32,13 @@ export default function CourseVideoModal({
     id: "intro",
     title: "Course Introduction & Overview",
     duration: "02:30",
-    videoUrl: SAMPLE_VIDEO_URL,
   };
+
+  const usePrivatePlayer = isPrivateLessonVideo(currentLesson, course);
+  const resolvedVideoUrl = usePrivatePlayer
+    ? ""
+    : getLessonVideoUrl(currentLesson) ||
+      getSampleLessonVideoUrl(currentLesson, 0, course);
 
   return (
     <div
@@ -79,20 +89,22 @@ export default function CourseVideoModal({
         </div>
 
         {/* Video Player */}
-        <div className="shrink-0 bg-black px-5 pt-4 sm:px-6">
-          <div className="relative mx-auto aspect-video w-full max-w-[min(100%,calc(44vh*16/9))] overflow-hidden rounded-xl bg-black">
-            <video
-              key={currentLesson.id}
-              src={currentLesson.videoUrl || SAMPLE_VIDEO_URL}
-              poster={course.image}
-              controls
-              controlsList="nodownload"
-              disablePictureInPicture
-              autoPlay
-              playsInline
-              className="h-full w-full object-cover"
+        <div className="bg-black px-5 pt-4 sm:px-6">
+          {usePrivatePlayer ? (
+            <LessonVideoPlayer
+              videoId={currentLesson.id || currentLesson._id}
+              title={currentLesson.title}
+              poster={course?.image}
             />
-          </div>
+          ) : (
+            <CustomCourseVideoPlayer
+              course={course}
+              courseId={course.id}
+              lesson={currentLesson}
+              videoUrl={resolvedVideoUrl}
+              poster={course.image}
+            />
+          )}
         </div>
 
         {/* Sample / Preview Lessons List */}

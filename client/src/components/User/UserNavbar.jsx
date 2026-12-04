@@ -1,51 +1,65 @@
-import React from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { BookOpen } from "lucide-react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import ThemeToggle from "../common/ThemeToggle";
-import ProfileMenu from "../common/ProfileMenu";
+import PortalNavbar from "../common/PortalNavbar";
 
-export const UserNavbar = () => {
+const STUDENT_NOTIFICATIONS = [
+  {
+    id: "sn1",
+    title: "New Physics module available",
+    message: "Visual derivations for Laws of Motion are ready to explore.",
+    time: "5 min ago",
+    read: false,
+  },
+  {
+    id: "sn2",
+    title: "Weekly Algebra practice quiz",
+    message: "Complete 15 timed questions to boost your mastery score.",
+    time: "1 hour ago",
+    read: false,
+  },
+  {
+    id: "sn3",
+    title: "Live doubt session reminder",
+    message: "Join Arjun Mehta today at 6:00 PM IST for trigonometry Q&A.",
+    time: "3 hours ago",
+    read: true,
+  },
+];
+
+export const UserNavbar = ({ searchQuery = "", onSearchChange }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const profile = user?.profile || {};
+
   const handleLogout = () => {
     logout();
     navigate("/");
   };
 
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    if (location.pathname !== "/student/courses") {
+      const q = searchQuery.trim();
+      navigate(
+        q ? `/student/courses?q=${encodeURIComponent(q)}` : "/student/courses"
+      );
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Brand with Kid-friendly Student Portal Badge */}
-        <div className="flex items-center gap-3">
-          <Link to="/student" className="flex items-center gap-2.5 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-900/15 transition-transform group-hover:scale-105">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-black text-xl text-slate-800 tracking-tight">
-                  Kiddo<span className="text-indigo-600">Learn</span>
-                </span>
-              
-              </div>
-              <p className="text-[11px] text-slate-400 font-medium -mt-0.5">
-                Student learning portal
-              </p>
-            </div>
-          </Link>
-        </div>
-
-  
-
-        {/* Student Profile & Logout */}
-        <div className="flex items-center gap-3 sm:gap-4">
-          <ThemeToggle />
-          <ProfileMenu profile={profile} role="Student" onLogout={handleLogout} />
-        </div>
-      </div>
-    </header>
+    <PortalNavbar
+      brandTo="/student"
+      searchQuery={searchQuery}
+      onSearchChange={onSearchChange}
+      onSearchSubmit={handleSearchSubmit}
+      searchPlaceholder="Search Course..."
+      searchAriaLabel="Search Course"
+      notifications={STUDENT_NOTIFICATIONS}
+      profile={profile}
+      role="Student"
+      onLogout={handleLogout}
+    />
   );
 };
 

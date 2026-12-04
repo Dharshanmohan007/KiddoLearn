@@ -17,12 +17,14 @@
   --color-indigo-900: #89290f;
   --color-sky-600: #3b82f6;
   --color-sky-700: #2563eb;
+  --animate-spin-slow: spin 14s linear infinite;
 }
 
 :root {
   color-scheme: light;
   --app-bg: #f5f5f3;
   --app-surface: #ffffff;
+  --course-card-bg: #f4f4f4;
   --app-text-primary: #17191b;
   --app-text-secondary: #777777;
   --app-border: #e6e6e3;
@@ -57,6 +59,7 @@
   color-scheme: dark;
   --app-bg: #17191b;
   --app-surface: #292d32;
+  --course-card-bg: #202326;
   --app-text-primary: #ffffff;
   --app-text-secondary: #757070;
   --app-border: #3a3d40;

@@ -8,7 +8,7 @@ import GoogleLoginButton from "./GoogleLoginButton";
 const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
 export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
-  const { saveAuthSession, getRoleDashboardPath } = useAuth();
+  const { saveAuthSession, getPostAuthPath } = useAuth();
   const navigate = useNavigate();
 
   const [formData, setFormData] = useState({
@@ -81,8 +81,8 @@ export const LoginForm = ({ onSwitchToRegister, onSwitchToForgot }) => {
       saveAuthSession(data.token, data.user);
       toast.success("Welcome back! Redirecting...");
 
-      // Redirect to student, instructor, or admin dashboard
-      navigate(getRoleDashboardPath(data.user));
+      // Redirect to onboarding (if required) or student, instructor, or admin dashboard
+      navigate(getPostAuthPath(data.user));
     } catch (err) {
       const errorMsg = err.message || "Failed to log in. Please check your credentials.";
       setApiError(errorMsg);

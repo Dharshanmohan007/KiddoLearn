@@ -2,12 +2,8 @@ import React, { useEffect, useState } from "react";
 import StarRating from "../common/StarRating";
 import {
   ArrowUpRight,
-  Award,
   BarChart3,
   BookOpen,
-  Briefcase,
-  CheckCircle2,
-  FileCheck,
   Mail,
   MapPin,
   Phone,
@@ -226,6 +222,89 @@ export default function InstructorOverviewTab({
           </div>
 
           <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[520px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-100 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th className="pb-2.5 pr-3">Course</th>
+                  <th className="pb-2.5 px-3">Students</th>
+                  <th className="pb-2.5 px-3">Rating</th>
+                  <th className="pb-2.5 px-3">Fee</th>
+                  <th className="pb-2.5 pl-3 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {courses.map((course) => {
+                  const isApproved =
+                    course.status === "approved" || course.status === "published";
+                  const isPending = course.status === "pending";
+                  const isDraft = course.status === "draft";
+                  return (
+                    <tr
+                      key={course.id}
+                      onClick={() => onOpenCourse?.(course)}
+                      className="cursor-pointer transition-colors hover:bg-slate-50/80"
+                    >
+                      <td className="py-3 pr-3">
+                        <div className="flex items-center gap-3">
+                          {course.image ? (
+                            <img
+                              src={course.image}
+                              alt={course.title}
+                              className="h-9 w-12 shrink-0 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <span className="grid h-9 w-12 shrink-0 place-items-center rounded-lg bg-[#f0440a]/10 text-[#f0440a]">
+                              <BookOpen className="h-4 w-4" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-slate-900">
+                              {course.title}
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                              {course.grade} • {course.eduCategory || "Curriculum"}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 font-medium text-slate-700">
+                        {course.enrollments ?? "—"}
+                      </td>
+                      <td className="px-3">
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                          {course.rating || "4.8"}
+                        </span>
+                      </td>
+                      <td className="px-3 font-semibold text-slate-800">
+                        {course.price}
+                      </td>
+                      <td className="pl-3 text-right">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                            isApproved
+                              ? "bg-emerald-100 text-emerald-800"
+                              : isPending
+                                ? "bg-amber-100 text-amber-800"
+                                : isDraft
+                                  ? "bg-slate-100 text-slate-700"
+                                  : "bg-red-100 text-red-800"
+                          }`}
+                        >
+                          {isApproved
+                            ? "Published"
+                            : isPending
+                              ? "In Review"
+                              : isDraft
+                                ? "Draft"
+                                : "Rejected"}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
             {coursesLoading ? (
               <div className="flex items-center justify-center gap-2 py-8 text-xs text-slate-400">
                 <RefreshCw className="h-4 w-4 animate-spin text-[#f0440a]" />

@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -11,6 +12,7 @@ import {
   User,
   XCircle,
 } from "lucide-react";
+import { ADMIN_SAMPLE_COURSES as SAMPLE_COURSES } from "../../services/instructorCourseService";
 import { normalizeCourse } from "../../utils/courseNormalizer";
 import InstructorOverviewTab from "./InstructorOverviewTab";
 import InstructorCoursesTab from "./InstructorCoursesTab";
@@ -29,6 +31,9 @@ export default function InstructorDetailsCard({
   onApprove,
   onReject,
   fallbackBackTo = "/admin/users",
+  fallbackBackLabel = "Return to Users",
+  courses: customCourses,
+  onOpenCourse,
 }) {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("overview");
@@ -46,6 +51,19 @@ export default function InstructorDetailsCard({
     instructor?.status ||
     (instructor?.isApproved || instructor?.isVerified ? "approved" : "pending");
 
+  const instructorCourses = useMemo(() => {
+    if (Array.isArray(customCourses)) {
+      return customCourses;
+    }
+    const matched = SAMPLE_COURSES.filter(
+      (c) => c.instructor.toLowerCase() === fullName.toLowerCase(),
+    );
+    if (matched.length > 0) return matched;
+    return SAMPLE_COURSES.slice(0, 3).map((c) => ({
+      ...c,
+      instructor: fullName,
+    }));
+  }, [customCourses, fullName]);
   useEffect(() => {
     const instId = instructor?.id || instructor?._id;
     if (!instId) {
@@ -104,13 +122,17 @@ export default function InstructorDetailsCard({
           to={fallbackBackTo}
           className={`mt-4 inline-flex items-center gap-1.5 bg-[#f0440a] px-4 py-2 text-xs font-bold text-white ${CUT_BOX}`}
         >
-          Return to Users
+          {fallbackBackLabel}
         </Link>
       </div>
     );
   }
 
   const handleOpenCourse = (course) => {
+    if (onOpenCourse) {
+      onOpenCourse(course);
+      return;
+    }
     navigate(`/admin/courses/${course.id}`, { state: { course } });
   };
 
@@ -134,12 +156,19 @@ export default function InstructorDetailsCard({
 
   return (
     <div className="min-w-0 space-y-3">
-      {/* 1. Profile Header Card */}
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            {/* Avatar */}
-            <div className="relative h-20 w-20 shrink-0 rounded-2xl border border-slate-200 bg-slate-100 shadow-xs sm:h-24 sm:w-24">
+      {/* 1. Hero Profile Banner Card (Image 1 layout in Learnix palette) */}
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <div className="relative h-24 bg-[#0a0605] px-5 pt-4 sm:h-24 sm:px-7">
+          <p className="relative text-[10px] font-semibold uppercase tracking-[0.14em] text-[#ff5a2a]">
+            Instructor Profile
+          </p>
+        </div>
+
+        <div className="px-5 pb-5 sm:px-7 sm:pb-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+              {/* Overlapping Avatar */}
+              <div className="relative -mt-12 h-24 w-24 shrink-0 rounded-2xl border-4 border-white bg-slate-100 shadow-md sm:-mt-14 sm:h-28 sm:w-28">
                 {profile.avatar ? (
                   <img
                     src={profile.avatar}
@@ -247,6 +276,7 @@ export default function InstructorDetailsCard({
               </div>
             )}
           </div>
+        </div>
       </section>
 
       {/* 2. Pill Tab Bar (Image 2 layout in Learnix palette) */}
