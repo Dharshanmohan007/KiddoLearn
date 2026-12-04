@@ -1,5 +1,4 @@
-import { useMemo, useState } from "react";
-import React, { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -12,14 +11,11 @@ import {
   User,
   XCircle,
 } from "lucide-react";
-import { ADMIN_SAMPLE_COURSES as SAMPLE_COURSES } from "../../services/instructorCourseService";
+import { API_BASE_URL } from "../../services/lessonVideoService";
 import { normalizeCourse } from "../../utils/courseNormalizer";
 import InstructorOverviewTab from "./InstructorOverviewTab";
 import InstructorCoursesTab from "./InstructorCoursesTab";
 import InstructorActivityTab from "./InstructorActivityTab";
-
-const API_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
 const CUT_BOX =
   "[clip-path:polygon(8%_0,100%_0,100%_74%,92%_100%,0_100%,0_26%)]";
@@ -37,7 +33,7 @@ export default function InstructorDetailsCard({
 }) {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState("overview");
-  const [instructorCourses, setInstructorCourses] = useState([]);
+  const [fetchedCourses, setFetchedCourses] = useState([]);
   const [coursesLoading, setCoursesLoading] = useState(false);
 
   const profile = instructor?.profile || {};
@@ -51,24 +47,19 @@ export default function InstructorDetailsCard({
     instructor?.status ||
     (instructor?.isApproved || instructor?.isVerified ? "approved" : "pending");
 
+  const instId = instructor?.id || instructor?._id;
+  const hasCustomCourses = Array.isArray(customCourses);
+
   const instructorCourses = useMemo(() => {
-    if (Array.isArray(customCourses)) {
+    if (hasCustomCourses) {
       return customCourses;
     }
-    const matched = SAMPLE_COURSES.filter(
-      (c) => c.instructor.toLowerCase() === fullName.toLowerCase(),
-    );
-    if (matched.length > 0) return matched;
-    return SAMPLE_COURSES.slice(0, 3).map((c) => ({
-      ...c,
-      instructor: fullName,
-    }));
-  }, [customCourses, fullName]);
+    return instId ? fetchedCourses : [];
+  }, [hasCustomCourses, customCourses, instId, fetchedCourses]);
+
   useEffect(() => {
-    const instId = instructor?.id || instructor?._id;
-    if (!instId) {
-      setInstructorCourses([]);
-      return;
+    if (hasCustomCourses || !instId) {
+      return undefined;
     }
     let active = true;
     const fetchInstructorCourses = async () => {
@@ -76,7 +67,7 @@ export default function InstructorDetailsCard({
       try {
         const token = localStorage.getItem("kiddo_key");
         const res = await fetch(
-          `${API_URL}/courses/admin?instructor=${encodeURIComponent(instId)}`,
+          `${API_BASE_URL}/courses/admin?instructor=${encodeURIComponent(instId)}`,
           {
             headers: {
               "Content-Type": "application/json",
@@ -86,7 +77,7 @@ export default function InstructorDetailsCard({
         );
         const data = await res.json();
         if (active && res.ok && data.success) {
-          setInstructorCourses(
+          setFetchedCourses(
             (data.data || []).map(normalizeCourse).filter(Boolean)
           );
         }
@@ -101,7 +92,7 @@ export default function InstructorDetailsCard({
     return () => {
       active = false;
     };
-  }, [instructor?.id, instructor?._id]);
+  }, [hasCustomCourses, instId]);
 
   if (loading) {
     return (

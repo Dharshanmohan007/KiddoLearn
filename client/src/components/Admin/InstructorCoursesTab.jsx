@@ -1,5 +1,3 @@
-import { ArrowUpRight, Clock, Star, Users } from "lucide-react";
-import React from "react";
 import { ArrowUpRight, Clock, RefreshCw, Users } from "lucide-react";
 import StarRating from "../common/StarRating";
 
@@ -21,10 +19,10 @@ export default function InstructorCoursesTab({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#f0440a]">
-            / Published & Drafts /
+            {eyebrow}
           </p>
           <h2 className="headfont mt-0.5 text-lg font-bold text-slate-900">
-            Instructor Courses ({courses.length})
+            {heading} ({courses.length})
           </h2>
         </div>
       </div>
@@ -36,7 +34,7 @@ export default function InstructorCoursesTab({
         </div>
       ) : courses.length === 0 ? (
         <div className="py-12 text-center text-sm text-slate-500">
-          No courses published by this instructor yet.
+          {emptyText}
         </div>
       ) : (
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

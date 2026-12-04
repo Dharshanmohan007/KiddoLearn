@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import React, { useEffect, useState } from "react";
 import {
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -44,21 +44,19 @@ export default function CourseCurriculumSection({
     return match?.id || chapters[0]?.id || null;
   }, [chapters, userWatchState?.activeLessonId]);
 
-  const [expandedIds, setExpandedIds] = useState(() =>
-    activeChapterId ? [activeChapterId] : chapters[0] ? [chapters[0].id] : []
-  );
+  const [expandedIds, setExpandedIds] = useState(null);
 
-  useEffect(() => {
-    if (chapters.length > 0 && expandedIds.length === 0) {
-      setExpandedIds([chapters[0].id]);
-    }
-  }, [chapters]);
-
-  const allExpanded =
-    chapters.length > 0 && expandedIds.length === chapters.length;
+  const resolvedExpandedIds = useMemo(() => {
+    if (expandedIds !== null) return expandedIds;
+    const defaultId = activeChapterId || chapters[0]?.id;
+    return defaultId ? [defaultId] : [];
+  }, [expandedIds, activeChapterId, chapters]);
 
   const toggleChapter = (id) => {
-    setExpandedIds((prev) => (prev.includes(id) ? [] : [id]));
+    setExpandedIds((prev) => {
+      const current = prev !== null ? prev : resolvedExpandedIds;
+      return current.includes(id) ? [] : [id];
+    });
   };
 
   const totalLessons = chapters.reduce(
@@ -181,7 +179,7 @@ export default function CourseCurriculumSection({
         ) : (
         <div className="mt-5 space-y-3">
           {chapters.map((chapter, chapterIdx) => {
-            const isOpen = expandedIds.includes(chapter.id);
+            const isOpen = resolvedExpandedIds.includes(chapter.id);
             const isChapterUnlocked = purchaseState
               ? Boolean(purchaseState.isCourseEnrolled) ||
                 unlockedChapterSet.has(chapter.id)
@@ -537,8 +535,7 @@ export default function CourseCurriculumSection({
                 )}
               </div>
             );
-          })
-          )}
+          })}
         </div>
         )}
       </section>
