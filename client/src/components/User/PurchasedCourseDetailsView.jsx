@@ -2,12 +2,16 @@ import { useState } from "react";
 import { toast } from "react-toastify";
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   ExternalLink,
   FileText,
+  MessageSquare,
   Play,
   ShieldCheck,
+  Star,
   User,
 } from "lucide-react";
 import CustomCourseVideoPlayer from "./CustomCourseVideoPlayer";
@@ -25,7 +29,7 @@ import { normalizeCourseForDetails } from "../../utils/courseDetailsHelpers";
 export default function PurchasedCourseDetailsView({
   course,
   chapters = [],
-  courseFee = 499,
+  courseFee = 0,
   originalFee = 0,
   isEnrolled = false,
   purchasedChapterIds = [],
@@ -47,6 +51,13 @@ export default function PurchasedCourseDetailsView({
   onToggleWatched,
   onUnlockChapter,
   onUnlockCourse,
+  hasPrevLesson = false,
+  hasNextLesson = false,
+  onPrevLesson,
+  onNextLesson,
+  isCourseCompleted = false,
+  myFeedback = null,
+  onOpenFeedback,
 }) {
   const [activeNoteTab, setActiveNoteTab] = useState("notes");
   const [showInstructorBio, setShowInstructorBio] = useState(false);
@@ -139,6 +150,30 @@ export default function PurchasedCourseDetailsView({
                     <Clock className="h-3 w-3" />
                     Left off at {formatStoppedTimestamp(activeStoppedSeconds)}
                   </span>
+                )}
+                {(hasPrevLesson || hasNextLesson) && (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={!hasPrevLesson}
+                      onClick={() => onPrevLesson?.()}
+                      aria-label="Previous lesson"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 transition hover:border-[#f0440a]/40 hover:text-[#f0440a] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-3 w-3" />
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!hasNextLesson}
+                      onClick={() => onNextLesson?.()}
+                      aria-label="Next lesson"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 transition hover:border-[#f0440a]/40 hover:text-[#f0440a] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Next
+                      <ChevronRight className="h-3 w-3" />
+                    </button>
+                  </div>
                 )}
                 <button
                   type="button"
@@ -251,12 +286,10 @@ export default function PurchasedCourseDetailsView({
                     In this lesson
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                    Learn the essential workflow, visual models, and guided
-                    practice exercises covered in{" "}
-                    <strong className="text-slate-800">
-                      {activeLesson?.title || normalized.title}
-                    </strong>
-                    .
+                    {activeLesson?.description ||
+                      normalized.overview ||
+                      normalized.description ||
+                      "Select a lesson from the curriculum to start watching."}
                   </p>
                 </div>
 
@@ -283,6 +316,10 @@ export default function PurchasedCourseDetailsView({
                 Download lesson notes.txt
               </button>
             </div>
+          ) : normalized.resourcesList.length === 0 ? (
+            <p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-400">
+              No course resources attached yet.
+            </p>
           ) : (
             <ul className="mt-4 space-y-2">
               {normalized.resourcesList.map((res) => {
@@ -383,6 +420,45 @@ export default function PurchasedCourseDetailsView({
           <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs font-semibold text-emerald-800">
             <ShieldCheck className="h-4 w-4 text-emerald-600" />
             Full course unlocked — lifetime access active
+          </div>
+        )}
+
+        {isCourseCompleted && onOpenFeedback && (
+          <div className="rounded-2xl border border-amber-200 bg-gradient-to-br from-[#fff8f3] to-white p-4 shadow-xs">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#f0440a]">
+                  100% Course Completed
+                </p>
+                <p className="headfont mt-0.5 text-sm font-bold text-slate-900">
+                  {myFeedback ? "Thank you for your feedback!" : "Share your experience"}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                  {myFeedback
+                    ? `You rated this course ${myFeedback.rating}/5. Feedback can only be submitted once per course.`
+                    : "You completed all lessons in this course. Leave your rating and review!"}
+                </p>
+              </div>
+              {myFeedback ? (
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                  {myFeedback.rating}/5
+                </span>
+              ) : null}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onOpenFeedback()}
+              className={`mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bold transition ${
+                myFeedback
+                  ? "border border-slate-200 bg-white text-slate-800 hover:border-[#f0440a]/40 hover:text-[#f0440a]"
+                  : "bg-[#f0440a] text-white shadow-sm hover:bg-[#cf3607]"
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              <span>{myFeedback ? "View Submitted Feedback" : "Give Feedback"}</span>
+            </button>
           </div>
         )}
       </div>

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BarChart3,
   BookOpen,
@@ -21,6 +21,10 @@ import LessonVideoPlayer from "./LessonVideoPlayer";
 import CourseCurriculumSection from "../Admin/CourseCurriculumSection";
 import { normalizeCourseForDetails } from "../../utils/courseDetailsHelpers";
 import { isPrivateLessonVideo } from "../../services/lessonVideoService";
+import {
+  fetchCourseFeedbackApi,
+  isMongoObjectId,
+} from "../../services/studentApiService";
 
 const SECTION_TABS = [
   { id: "overview", label: "Overview" },
@@ -30,54 +34,17 @@ const SECTION_TABS = [
   { id: "reviews", label: "Reviews" },
 ];
 
-const RATING_BREAKDOWN = [
-  { stars: 5, pct: 88 },
-  { stars: 4, pct: 9 },
-  { stars: 3, pct: 2 },
-  { stars: 2, pct: 1 },
-  { stars: 1, pct: 0 },
-];
+const EMPTY_RATING_BREAKDOWN = [5, 4, 3, 2, 1].map((stars) => ({
+  stars,
+  count: 0,
+  pct: 0,
+}));
 
-const LEARNER_REVIEWS = [
-  {
-    id: "rev-1",
-    initials: "AK",
-    name: "Aarav Kulkarni",
-    meta: "Parent • Verified learner",
-    rating: "5.0",
-    quote:
-      "The structured visual lessons made difficult concepts click immediately for my son. Clear pacing and fun exercises.",
-  },
-  {
-    id: "rev-2",
-    initials: "SP",
-    name: "Sneha Patel",
-    meta: "Std 6 Student • Verified",
-    rating: "4.9",
-    quote:
-      "I loved being able to preview lessons and unlock chapters one by one before buying the full bundle.",
-  },
-  {
-    id: "rev-3",
-    initials: "VR",
-    name: "Vikram Rajan",
-    meta: "Parent • Verified learner",
-    rating: "5.0",
-    quote:
-      "Chapter worksheets and guided walkthroughs helped build confidence quickly before school unit tests.",
-  },
-];
-
-/**
- * Course Listing / Unpurchased Course Details layout styled after the reference
- * in KiddoLearn colors (#f0440a orange & #0a0605 obsidian dark accents), with
- * full-course and chapter-wise purchase triggers wired to CourseUnlockModal.
- */
 export default function UnpurchasedCourseDetailsView({
   course,
   chapters = [],
   allLessons = [],
-  courseFee = 499,
+  courseFee = 0,
   originalFee = 0,
   purchasedChapterIds = [],
   activeLesson,
@@ -98,11 +65,39 @@ export default function UnpurchasedCourseDetailsView({
   onUnlockCourse,
 }) {
   const [activeTab, setActiveTab] = useState("overview");
+  const [feedbackData, setFeedbackData] = useState({
+    averageRating: null,
+    ratingsCount: null,
+    breakdown: EMPTY_RATING_BREAKDOWN,
+    reviews: [],
+  });
   const overviewRef = useRef(null);
   const curriculumRef = useRef(null);
   const outcomesRef = useRef(null);
   const instructorRef = useRef(null);
   const reviewsRef = useRef(null);
+
+  const courseId = course?._id || course?.id || "";
+
+  useEffect(() => {
+    if (!isMongoObjectId(courseId)) return undefined;
+    let active = true;
+    fetchCourseFeedbackApi(courseId)
+      .then((res) => {
+        if (!active) return;
+        setFeedbackData({
+          averageRating: res.averageRating,
+          ratingsCount: res.ratingsCount,
+          breakdown:
+            res.breakdown.length > 0 ? res.breakdown : EMPTY_RATING_BREAKDOWN,
+          reviews: res.reviews,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [courseId]);
 
   const normalized = normalizeCourseForDetails(course);
   if (!normalized) return null;
@@ -112,7 +107,7 @@ export default function UnpurchasedCourseDetailsView({
       ? normalized.languages
       : normalized.language
         ? [normalized.language]
-        : ["English", "Hindi"];
+        : [];
 
   const unlockedSet = new Set(purchasedChapterIds);
   const unlockedChapterCount = chapters.filter((ch) =>
@@ -147,35 +142,44 @@ export default function UnpurchasedCourseDetailsView({
   const statBoxes = [
     {
       label: "Course Duration",
-      value: normalized.duration || "12h 30m",
+      value: normalized.duration || "Self-paced",
       icon: Clock,
     },
     {
       label: "Total Lessons",
-      value: `${allLessons.length} Lessons`,
+      value: `${allLessons.length} Lesson${allLessons.length === 1 ? "" : "s"}`,
       icon: BookOpen,
     },
     {
       label: "Course Level",
-      value: normalized.level || "School Level",
+      value: normalized.grade || normalized.skillLevel || "All Levels",
       icon: BarChart3,
     },
     {
       label: "Language",
-      value: languages.join(", "),
+      value: languages.length > 0 ? languages.join(", ") : "Not specified",
       icon: Globe,
     },
     {
       label: "Chapters",
-      value: `${chapters.length} Modules`,
+      value: `${chapters.length} Module${chapters.length === 1 ? "" : "s"}`,
       icon: Layers,
     },
     {
       label: "Access",
-      value: "Lifetime Access",
+      value: "Full Course Access",
       icon: ShieldCheck,
     },
   ];
+
+  const resolvedAvgRating =
+    feedbackData.averageRating !== null
+      ? feedbackData.averageRating.toFixed(1)
+      : normalized.ratingText || "0.0";
+  const resolvedReviewsCount =
+    feedbackData.ratingsCount !== null
+      ? feedbackData.ratingsCount
+      : normalized.reviewsCount || 0;
 
   const handleHeroPlayClick = () => {
     const firstAccessible =
@@ -410,15 +414,21 @@ export default function UnpurchasedCourseDetailsView({
           </div>
 
           <div className="relative mt-4 grid gap-2.5 sm:grid-cols-2">
-            {normalized.learningOutcomes.map((item, idx) => (
-              <div
-                key={`${item}-${idx}`}
-                className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2.5 text-xs leading-relaxed text-white/90"
-              >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#ff5a2a]" />
-                <span>{item}</span>
-              </div>
-            ))}
+            {normalized.learningOutcomes.length === 0 ? (
+              <p className="text-xs text-white/60 sm:col-span-2">
+                No learning outcomes added yet.
+              </p>
+            ) : (
+              normalized.learningOutcomes.map((item, idx) => (
+                <div
+                  key={`${item}-${idx}`}
+                  className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.05] px-3.5 py-2.5 text-xs leading-relaxed text-white/90"
+                >
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#ff5a2a]" />
+                  <span>{item}</span>
+                </div>
+              ))
+            )}
           </div>
         </section>
 
@@ -433,17 +443,23 @@ export default function UnpurchasedCourseDetailsView({
                 Requirements
               </h3>
             </div>
-            <ul className="mt-3.5 space-y-2.5">
-              {normalized.prerequisites.map((item, idx) => (
-                <li
-                  key={`${item}-${idx}`}
-                  className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-600"
-                >
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#f0440a]" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
+            {normalized.prerequisites.length === 0 ? (
+              <p className="mt-3.5 text-xs text-slate-400">
+                No prerequisites specified.
+              </p>
+            ) : (
+              <ul className="mt-3.5 space-y-2.5">
+                {normalized.prerequisites.map((item, idx) => (
+                  <li
+                    key={`${item}-${idx}`}
+                    className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-600"
+                  >
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#f0440a]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -455,17 +471,23 @@ export default function UnpurchasedCourseDetailsView({
                 Who this course is for
               </h3>
             </div>
-            <ul className="mt-3.5 space-y-2.5">
-              {normalized.whoThisIsFor.map((item, idx) => (
-                <li
-                  key={`${item}-${idx}`}
-                  className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-600"
-                >
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#f0440a]" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
+            {normalized.whoThisIsFor.length === 0 ? (
+              <p className="mt-3.5 text-xs text-slate-400">
+                Open to all learners.
+              </p>
+            ) : (
+              <ul className="mt-3.5 space-y-2.5">
+                {normalized.whoThisIsFor.map((item, idx) => (
+                  <li
+                    key={`${item}-${idx}`}
+                    className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-600"
+                  >
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#f0440a]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
 
@@ -537,20 +559,28 @@ export default function UnpurchasedCourseDetailsView({
           <div className="mt-4 flex flex-col gap-5 rounded-2xl bg-slate-50/80 p-4 sm:flex-row sm:items-center sm:p-5">
             <div className="shrink-0 text-center sm:border-r sm:border-slate-200 sm:pr-5">
               <p className="headfont text-3xl font-extrabold text-slate-900">
-                {normalized.ratingText}
+                {resolvedAvgRating}
               </p>
               <div className="mt-1 flex items-center justify-center gap-0.5 text-amber-400">
                 {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="h-3.5 w-3.5 fill-current" />
+                  <Star
+                    key={i}
+                    className={`h-3.5 w-3.5 ${
+                      i < Math.round(Number(resolvedAvgRating) || 0)
+                        ? "fill-current text-amber-400"
+                        : "text-slate-200"
+                    }`}
+                  />
                 ))}
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
-                {normalized.reviewsLabel} reviews
+                {resolvedReviewsCount.toLocaleString("en-IN")} review
+                {resolvedReviewsCount === 1 ? "" : "s"}
               </p>
             </div>
 
             <div className="flex-1 space-y-2">
-              {RATING_BREAKDOWN.map((row) => (
+              {feedbackData.breakdown.map((row) => (
                 <div key={row.stars} className="flex items-center gap-2 text-xs">
                   <span className="flex w-7 shrink-0 items-center gap-1 font-semibold text-slate-700">
                     {row.stars}
@@ -570,37 +600,58 @@ export default function UnpurchasedCourseDetailsView({
             </div>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            {LEARNER_REVIEWS.map((rev) => (
-              <div
-                key={rev.id}
-                className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0a0605] text-[10px] font-bold text-white">
-                      {rev.initials}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-slate-900">
-                        {rev.name}
-                      </p>
-                      <p className="truncate text-[10px] text-slate-400">
-                        {rev.meta}
-                      </p>
+          {feedbackData.reviews.length === 0 ? (
+            <p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-400">
+              No student reviews yet for this course.
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              {feedbackData.reviews.map((rev) => {
+                const profile = rev?.student?.profile || {};
+                const reviewerName =
+                  `${profile.firstName || ""} ${profile.lastName || ""}`.trim() ||
+                  rev?.student?.email ||
+                  "Student";
+                const initials = reviewerName
+                  .split(/\s+/)
+                  .map((w) => w[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase();
+                return (
+                  <div
+                    key={rev._id || rev.id}
+                    className="rounded-xl border border-slate-100 bg-slate-50/60 p-3.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#0a0605] text-[10px] font-bold text-white">
+                          {initials || "ST"}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-slate-900">
+                            {reviewerName}
+                          </p>
+                          <p className="truncate text-[10px] text-slate-400">
+                            Enrolled Student
+                          </p>
+                        </div>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-0.5 font-bold text-slate-800">
+                        <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                        {Number(rev.rating || 0).toFixed(1)}
+                      </span>
                     </div>
+                    {rev.description && (
+                      <p className="mt-2.5 leading-relaxed text-slate-600">
+                        &ldquo;{rev.description}&rdquo;
+                      </p>
+                    )}
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-0.5 font-bold text-slate-800">
-                    <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                    {rev.rating}
-                  </span>
-                </div>
-                <p className="mt-2.5 leading-relaxed text-slate-600">
-                  &ldquo;{rev.quote}&rdquo;
-                </p>
-              </div>
-            ))}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
 

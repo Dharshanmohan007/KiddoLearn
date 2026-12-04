@@ -1,47 +1,39 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import { BookOpen, Bookmark, Loader2, Play } from "lucide-react";
+import {
+  BookOpen,
+  Bookmark,
+  Clock,
+  Loader2,
+  MessageSquare,
+  Play,
+  Star,
+} from "lucide-react";
 import UserLayout from "../../components/User/UserLayout";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import UnpurchasedCourseDetailsView from "../../components/User/UnpurchasedCourseDetailsView";
 import PurchasedCourseDetailsView from "../../components/User/PurchasedCourseDetailsView";
 import CourseUnlockModal from "../../components/User/CourseUnlockModal";
+import CoursePaymentModal from "../../components/User/CoursePaymentModal";
+import CourseFeedbackModal from "../../components/User/CourseFeedbackModal";
 import SucessPopup from "../../components/common/SucessPopup";
-import { getCourseById } from "../../data/coursesData";
 import { isPrivateLessonVideo } from "../../services/lessonVideoService";
+import { getLessonVideoUrl } from "../../services/instructorCourseService";
 import {
-  getInstructorCourseById,
-  getLessonVideoUrl,
-} from "../../services/instructorCourseService";
-import {
-  clearLessonStoppedTime,
-  enrollInCourse,
-  formatLastWatchedTime,
-  formatStoppedTimestamp,
-  getCourseResumeState,
-  getCourseWatchProgress,
-  getEnrolledCourseIds,
-  getPurchasedChapterIds,
-  getSampleLessonVideoUrl,
-  getSavedCourseIds,
-  getWatchedMap,
-  purchaseCourseChapter,
-  saveLessonStoppedTime,
-  toggleLessonWatched,
-  toggleSavedCourseId,
-} from "../../services/learningService";
-import {
-  enrollFreeCourseApi,
+  createTransactionApi,
+  fetchMyFeedbackApi,
+  fetchMyTransactionsApi,
   fetchStudentCourseDetailApi,
   fetchStudentCourseProgressApi,
+  formatLastWatchedTime,
+  formatStoppedTimestamp,
   isMongoObjectId,
-  purchaseCourseOrChapterApi,
   toggleSaveCourseApi,
   updateStudentVideoProgressApi,
+  updateTransactionStatusApi,
 } from "../../services/studentApiService";
 import { useAuth } from "../../context/AuthContext";
-import { recordSplitTransaction } from "../../services/financeService";
 import { normalizeCourseChapters } from "../../utils/courseDetailsHelpers";
 
 const buildApiProgressSnapshot = (progressData) => {
@@ -76,17 +68,10 @@ export const UserCourseDetails = () => {
   const isApiCourseId = isMongoObjectId(courseId);
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [savedIds, setSavedIds] = useState(getSavedCourseIds);
-  const [enrolledIds, setEnrolledIds] = useState(getEnrolledCourseIds);
-  const [purchasedChapterIds, setPurchasedChapterIds] = useState(() =>
-    getPurchasedChapterIds(courseId)
-  );
-  const [watchedMap, setWatchedMap] = useState(getWatchedMap);
-  const [resumeState, setResumeState] = useState(() =>
-    getCourseResumeState(courseId)
-  );
+  const [savedIds, setSavedIds] = useState([]);
   const [apiCourse, setApiCourse] = useState(null);
   const [apiEnrollment, setApiEnrollment] = useState(null);
+  const [apiResume, setApiResume] = useState({ prevVideoId: null, nextVideoId: null });
   const [apiWatchSnapshot, setApiWatchSnapshot] = useState({
     watchedIds: [],
     lessonTimestamps: {},
@@ -94,21 +79,49 @@ export const UserCourseDetails = () => {
   const [loadingApiCourse, setLoadingApiCourse] = useState(isApiCourseId);
   const [isHeroPlaying, setIsHeroPlaying] = useState(false);
   const [unlockModalState, setUnlockModalState] = useState(null);
+  const [initiatingPayment, setInitiatingPayment] = useState(false);
+  const [paymentModalState, setPaymentModalState] = useState(null);
+  const [paymentSubmittingAction, setPaymentSubmittingAction] = useState(null);
+  const [paymentErrorMessage, setPaymentErrorMessage] = useState("");
+  const [pendingTransactions, setPendingTransactions] = useState([]);
+  const [myCourseFeedback, setMyCourseFeedback] = useState(null);
+  const [checkingFeedback, setCheckingFeedback] = useState(false);
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [purchaseSuccess, setPurchaseSuccess] = useState(null);
 
   useEffect(() => {
     if (!isApiCourseId) return undefined;
     let active = true;
-    fetchStudentCourseDetailApi(courseId, user)
-      .then(({ course: fetchedCourse, progressData }) => {
+    Promise.all([
+      fetchStudentCourseDetailApi(courseId, user),
+      user ? fetchMyTransactionsApi({ status: "pending" }).catch(() => []) : Promise.resolve([]),
+      user ? fetchMyFeedbackApi().catch(() => []) : Promise.resolve([]),
+    ])
+      .then(([{ course: fetchedCourse, progressData }, pendingList, myFeedbackList]) => {
         if (!active) return;
+        const snapshot = buildApiProgressSnapshot(progressData);
+        const enrollment = progressData?.enrollment || null;
+        const resumeMeta = progressData?.resume || { prevVideoId: null, nextVideoId: null };
+        const coursePending = Array.isArray(pendingList)
+          ? pendingList.filter(
+              (tx) => String(tx?.course?._id || tx?.course || "") === String(courseId)
+            )
+          : [];
+        const matchedFeedback = Array.isArray(myFeedbackList)
+          ? myFeedbackList.find(
+              (fb) => String(fb?.course?._id || fb?.course || "") === String(courseId)
+            ) || null
+          : null;
+
         setApiCourse(fetchedCourse);
-        setApiEnrollment(progressData?.enrollment || null);
-        setApiWatchSnapshot(buildApiProgressSnapshot(progressData));
+        setApiEnrollment(enrollment);
+        setApiResume(resumeMeta);
+        setApiWatchSnapshot(snapshot);
+        setPendingTransactions(coursePending);
+        setMyCourseFeedback(matchedFeedback);
+
         if (fetchedCourse?.isSaved) {
-          setSavedIds((prev) =>
-            prev.includes(fetchedCourse.id) ? prev : [...prev, fetchedCourse.id]
-          );
+          setSavedIds([fetchedCourse.id]);
         }
       })
       .catch(() => {
@@ -124,16 +137,11 @@ export const UserCourseDetails = () => {
     };
   }, [courseId, isApiCourseId, user]);
 
-  const fallbackCourse =
-    getCourseById(courseId) ||
-    getInstructorCourseById(courseId) ||
-    (location.state?.course?.id === courseId ? location.state.course : null);
-  const course = isApiCourseId ? apiCourse || fallbackCourse : fallbackCourse;
-  const isApiCourse = Boolean(course?.isApiCourse || isApiCourseId);
+  const course = isApiCourseId ? apiCourse : null;
 
   const chapters = useMemo(() => {
     const baseChapters = normalizeCourseChapters(course);
-    if (!isApiCourse) return baseChapters;
+    if (!course) return [];
     const isCourseFree = Number(course?.price ?? course?.fee ?? 0) === 0;
     return baseChapters.map((ch) => ({
       ...ch,
@@ -142,7 +150,7 @@ export const UserCourseDetails = () => {
         free: Boolean(lesson.free) || isCourseFree || Number(ch.price ?? 0) === 0,
       })),
     }));
-  }, [course, isApiCourse]);
+  }, [course]);
 
   const allLessons = useMemo(
     () =>
@@ -157,16 +165,7 @@ export const UserCourseDetails = () => {
     [chapters]
   );
 
-  const [selectedLessonId, setSelectedLessonId] = useState(() => {
-    const initialResume = getCourseResumeState(courseId);
-    if (
-      initialResume.lastLessonId &&
-      allLessons.some((l) => l.id === initialResume.lastLessonId)
-    ) {
-      return initialResume.lastLessonId;
-    }
-    return allLessons[0]?.id || null;
-  });
+  const [selectedLessonId, setSelectedLessonId] = useState(null);
 
   const currentLessonIndex = useMemo(() => {
     if (!allLessons.length) return 0;
@@ -185,13 +184,10 @@ export const UserCourseDetails = () => {
   const activeVideoUrl = activeLesson
     ? isPrivateLessonVideo(activeLesson, course)
       ? ""
-      : getLessonVideoUrl(activeLesson) ||
-        getSampleLessonVideoUrl(activeLesson, currentLessonIndex, course)
+      : getLessonVideoUrl(activeLesson) || ""
     : "";
 
-  const activeResumeLessons = isApiCourse
-    ? apiWatchSnapshot.lessonTimestamps
-    : resumeState.lessons;
+  const activeResumeLessons = apiWatchSnapshot.lessonTimestamps;
   const activeStopInfo = activeLesson
     ? activeResumeLessons?.[activeLesson.id] || null
     : null;
@@ -201,57 +197,40 @@ export const UserCourseDetails = () => {
     : "";
 
   const videoRef = useRef(null);
-  const pendingSeekRef = useRef(
-    activeLesson && activeStoppedSeconds > 0
-      ? { lessonId: activeLesson.id, time: activeStoppedSeconds }
-      : null
-  );
+  const pendingSeekRef = useRef(null);
+  const initialSeekAppliedForRef = useRef(null);
   const lastSavedSecRef = useRef(-1);
   const lastApiSyncSecRef = useRef(-10);
   const purchasingRef = useRef(false);
   const activeContextRef = useRef({
     courseId: course?.id,
     lessonId: activeLesson?.id,
-    isApiCourse,
   });
 
   useEffect(() => {
     activeContextRef.current = {
       courseId: course?.id,
       lessonId: activeLesson?.id,
-      isApiCourse,
     };
-  }, [course?.id, activeLesson?.id, isApiCourse]);
+  }, [course?.id, activeLesson?.id]);
 
   // Persist current video timestamp on component unmount
   useEffect(() => {
     const videoEl = videoRef.current;
     return () => {
-      const {
-        courseId: cId,
-        lessonId: lId,
-        isApiCourse: apiFlag,
-      } = activeContextRef.current;
+      const { courseId: cId, lessonId: lId } = activeContextRef.current;
       if (
         cId &&
         lId &&
         videoEl &&
         Number.isFinite(videoEl.currentTime) &&
         videoEl.currentTime > 1 &&
-        !videoEl.ended
+        !videoEl.ended &&
+        isMongoObjectId(lId)
       ) {
-        if (apiFlag && isMongoObjectId(lId)) {
-          updateStudentVideoProgressApi(lId, {
-            watchedSeconds: videoEl.currentTime,
-          }).catch(() => {});
-        } else {
-          saveLessonStoppedTime(
-            cId,
-            lId,
-            videoEl.currentTime,
-            videoEl.duration || 0
-          );
-        }
+        updateStudentVideoProgressApi(lId, {
+          watchedSeconds: videoEl.currentTime,
+        }).catch(() => {});
       }
     };
   }, [activeLesson?.id]);
@@ -268,21 +247,14 @@ export const UserCourseDetails = () => {
       : "/student/courses";
 
   const isSaved = course ? savedIds.includes(course.id) : false;
-  const apiPurchasedChapterIds = useMemo(
+  const effectivePurchasedChapterIds = useMemo(
     () =>
       (apiEnrollment?.unlockedLessons || []).map((id) =>
         String(id?._id || id)
       ),
     [apiEnrollment]
   );
-  const effectivePurchasedChapterIds = isApiCourse
-    ? apiPurchasedChapterIds
-    : purchasedChapterIds;
-  const isEnrolled = course
-    ? isApiCourse
-      ? apiEnrollment?.accessType === "full"
-      : enrolledIds.includes(course.id)
-    : false;
+  const isEnrolled = course ? apiEnrollment?.accessType === "full" : false;
   const isUnpurchasedCourseView = Boolean(course) && !isEnrolled && !isMyLearningView;
 
   const courseFee = useMemo(() => {
@@ -298,7 +270,7 @@ export const UserCourseDetails = () => {
       String(course?.price || "").replace(/[^0-9]/g, ""),
       10
     );
-    return Number.isFinite(digits) && digits >= 0 ? digits : 499;
+    return Number.isFinite(digits) && digits >= 0 ? digits : 0;
   }, [course?.fee, course?.price]);
 
   const originalFee = Number(course?.originalFee) || 0;
@@ -326,6 +298,7 @@ export const UserCourseDetails = () => {
       const progressData = await fetchStudentCourseProgressApi(targetCourseId);
       if (progressData) {
         setApiEnrollment(progressData.enrollment || null);
+        setApiResume(progressData.resume || { prevVideoId: null, nextVideoId: null });
         setApiWatchSnapshot(buildApiProgressSnapshot(progressData));
       }
     } catch {
@@ -333,125 +306,359 @@ export const UserCourseDetails = () => {
     }
   };
 
-  const handleCompleteChapterPurchase = async (chapter) => {
-    if (!course || !chapter || purchasingRef.current) return;
+  const visiblePendingTransactions = useMemo(() => {
+    if (!course || isEnrolled) return [];
+    const unlockedSet = new Set(effectivePurchasedChapterIds);
+    return pendingTransactions.filter((tx) => {
+      if (tx.itemType === "lesson") {
+        const lid = String(tx?.lesson?._id || tx?.lesson || "");
+        return lid && !unlockedSet.has(lid);
+      }
+      return tx.itemType === "course";
+    });
+  }, [course, isEnrolled, effectivePurchasedChapterIds, pendingTransactions]);
+
+  const activePendingTransaction = useMemo(() => {
+    if (!unlockModalState || !visiblePendingTransactions.length) return null;
+    if (unlockModalState.mode === "course") {
+      return visiblePendingTransactions.find((tx) => tx.itemType === "course") || null;
+    }
+    const targetChapterId = String(unlockModalState.chapter?.id || "");
+    return (
+      visiblePendingTransactions.find(
+        (tx) =>
+          tx.itemType === "lesson" &&
+          String(tx?.lesson?._id || tx?.lesson || "") === targetChapterId
+      ) || null
+    );
+  }, [unlockModalState, visiblePendingTransactions]);
+
+  const refreshCoursePendingTransactions = async (targetCourseId) => {
+    if (!targetCourseId || !user) {
+      setPendingTransactions([]);
+      return [];
+    }
+    try {
+      const list = await fetchMyTransactionsApi({ status: "pending" });
+      const matched = list.filter(
+        (tx) => String(tx?.course?._id || tx?.course || "") === String(targetCourseId)
+      );
+      setPendingTransactions(matched);
+      return matched;
+    } catch {
+      return [];
+    }
+  };
+
+  const handleStartPayment = async ({
+    itemType,
+    chapter = null,
+    lesson = null,
+    paymentMethod = "upi",
+  }) => {
+    if (!course || purchasingRef.current) return;
     purchasingRef.current = true;
+    setInitiatingPayment(true);
+    setPaymentErrorMessage("");
 
     try {
-      if (isApiCourse) {
-        try {
-          const res = await purchaseCourseOrChapterApi({
-            itemType: "lesson",
-            courseId: course.id,
-            lessonId: chapter.id,
-          });
-          if (res?.enrollment) {
-            setApiEnrollment(res.enrollment);
-          }
-          await refreshApiEnrollmentState(course.id);
-        } catch (err) {
-          toast.error(err?.message || "Failed to unlock chapter.");
-          return;
-        }
-      } else {
-        const updatedChapters = purchaseCourseChapter(course.id, chapter.id);
-        setPurchasedChapterIds(updatedChapters);
-        recordSplitTransaction({
-          course,
-          chapter,
-          student: user,
-          amount: Number(chapter?.price ?? 199),
-          purchaseType: "single_chapter",
-        });
-      }
-
-      const targetLesson =
-        unlockModalState?.lesson || chapter.lessons?.[0] || null;
-      setUnlockModalState(null);
-      if (targetLesson) {
-        handleSelectLesson(targetLesson, false);
-      }
-      setPurchaseSuccess({
-        title: "Chapter Unlocked Successfully!",
-        message: `You unlocked "${chapter.title}" in "${course.title}". Start watching all lessons in this chapter right away.`,
-        buttonText: isMyLearningView ? "Start Watching" : "Go to My Learning",
-        to: `/student/my-learning/${course.id}`,
-        targetLesson,
+      const tx = await createTransactionApi({
+        itemType,
+        courseId: course.id,
+        lessonId: itemType === "lesson" ? chapter?.id : null,
+        paymentMethod,
+        currency: "INR",
       });
+      if (!tx) {
+        toast.error("Unable to initialize payment transaction.");
+        return;
+      }
+      const targetLesson =
+        lesson || unlockModalState?.lesson || chapter?.lessons?.[0] || null;
+      setUnlockModalState(null);
+      setPaymentModalState({
+        transaction: tx,
+        itemType,
+        chapter,
+        lesson: targetLesson,
+        method: paymentMethod,
+      });
+      await refreshCoursePendingTransactions(course.id);
+    } catch (err) {
+      toast.error(err?.message || "Failed to initiate payment.");
     } finally {
+      setInitiatingPayment(false);
       purchasingRef.current = false;
     }
   };
 
+  const handleCompleteChapterPurchase = async (chapter) => {
+    if (!chapter) return;
+    await handleStartPayment({
+      itemType: "lesson",
+      chapter,
+      lesson: unlockModalState?.lesson || chapter.lessons?.[0] || null,
+    });
+  };
+
   const handleCompleteCoursePurchase = async () => {
-    if (!course || purchasingRef.current) return;
-    purchasingRef.current = true;
+    await handleStartPayment({
+      itemType: "course",
+      chapter: null,
+      lesson: null,
+    });
+  };
+
+  const handleResumePendingPayment = (pendingTx) => {
+    if (!pendingTx || !course) return;
+    const matchedChapter =
+      pendingTx.itemType === "lesson"
+        ? chapters.find(
+            (ch) =>
+              String(ch.id) ===
+              String(pendingTx?.lesson?._id || pendingTx?.lesson || "")
+          ) || unlockModalState?.chapter || null
+        : null;
+    const targetLesson =
+      unlockModalState?.lesson || matchedChapter?.lessons?.[0] || null;
+    setUnlockModalState(null);
+    setPaymentErrorMessage("");
+    setPaymentModalState({
+      transaction: pendingTx,
+      itemType: pendingTx.itemType === "lesson" ? "lesson" : "course",
+      chapter: matchedChapter,
+      lesson: targetLesson,
+      method: pendingTx.paymentMethod || "upi",
+    });
+  };
+
+  const handlePaymentSuccess = async (tx) => {
+    if (!tx || !course || paymentSubmittingAction) return;
+    setPaymentSubmittingAction("success");
+    setPaymentErrorMessage("");
 
     try {
-      if (isApiCourse) {
-        try {
-          const enrollment =
-            courseFee === 0
-              ? await enrollFreeCourseApi(course.id)
-              : (
-                  await purchaseCourseOrChapterApi({
-                    itemType: "course",
-                    courseId: course.id,
-                  })
-                )?.enrollment;
-          if (enrollment) {
-            setApiEnrollment(enrollment);
-          }
-          await refreshApiEnrollmentState(course.id);
-        } catch (err) {
-          toast.error(err?.message || "Failed to complete course enrollment.");
-          return;
+      const res = await updateTransactionStatusApi(tx._id || tx.id, {
+        status: "success",
+      });
+      if (res?.enrollment) {
+        setApiEnrollment(res.enrollment);
+      }
+      await Promise.all([
+        refreshApiEnrollmentState(course.id),
+        refreshCoursePendingTransactions(course.id),
+      ]);
+
+      const completedType = paymentModalState?.itemType;
+      const completedChapter = paymentModalState?.chapter;
+      const targetLesson = paymentModalState?.lesson || null;
+
+      setPaymentModalState(null);
+      if (completedType === "lesson" && completedChapter) {
+        if (targetLesson) {
+          handleSelectLesson(targetLesson, false);
         }
+        setPurchaseSuccess({
+          title: "Chapter Unlocked Successfully!",
+          message: `You unlocked "${completedChapter.title}" in "${course.title}". Start watching all lessons in this chapter right away.`,
+          buttonText: isMyLearningView ? "Start Watching" : "Go to My Learning",
+          to: `/student/my-learning/${course.id}`,
+          targetLesson,
+        });
       } else {
-        const next = enrollInCourse(course.id);
-        setEnrolledIds(next);
-        recordSplitTransaction({
-          course,
-          student: user,
-          amount: courseFee,
-          purchaseType: "full_course",
+        setPurchaseSuccess({
+          title: "Course Purchased Successfully!",
+          message: `Full lifetime access to "${course.title}" has been added to My Learning. Happy learning!`,
+          buttonText: isMyLearningView ? "Continue Learning" : "Start Learning",
+          to: `/student/my-learning/${course.id}`,
+          targetLesson: null,
         });
       }
-
-      setUnlockModalState(null);
-      setPurchaseSuccess({
-        title: "Course Purchased Successfully!",
-        message: `Full lifetime access to "${course.title}" has been added to My Learning. Happy learning!`,
-        buttonText: isMyLearningView ? "Continue Learning" : "Start Learning",
-        to: `/student/my-learning/${course.id}`,
-        targetLesson: null,
-      });
+    } catch (err) {
+      const msg = err?.message || "Failed to confirm payment.";
+      setPaymentErrorMessage(msg);
+      toast.error(msg);
     } finally {
-      purchasingRef.current = false;
+      setPaymentSubmittingAction(null);
+    }
+  };
+
+  const handlePaymentFailure = async (tx) => {
+    if (!tx || !course || paymentSubmittingAction) return;
+    setPaymentSubmittingAction("failed");
+    setPaymentErrorMessage("");
+
+    const reason = "Payment rejected or declined during gateway checkout.";
+    try {
+      const res = await updateTransactionStatusApi(tx._id || tx.id, {
+        status: "failed",
+        failureReason: reason,
+      });
+      const updatedTx = res?.transaction || {
+        ...tx,
+        status: "failed",
+        failureReason: reason,
+      };
+      setPaymentModalState((prev) =>
+        prev ? { ...prev, transaction: updatedTx } : prev
+      );
+      await refreshCoursePendingTransactions(course.id);
+      toast.error("Payment failed. Your access remains locked.");
+    } catch (err) {
+      const msg = err?.message || "Failed to update failed payment status.";
+      setPaymentErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setPaymentSubmittingAction(null);
+    }
+  };
+
+  const handlePaymentPending = async (tx) => {
+    if (!tx || !course || paymentSubmittingAction) return;
+    setPaymentSubmittingAction("pending");
+    setPaymentErrorMessage("");
+
+    try {
+      await refreshCoursePendingTransactions(course.id);
+      setPaymentModalState(null);
+      toast.info(
+        `Payment kept as Pending (${tx.transactionRef || "Pending"}). Complete payment anytime to unlock access.`
+      );
+    } finally {
+      setPaymentSubmittingAction(null);
+    }
+  };
+
+  const handleRetryPayment = async (paymentMethod) => {
+    if (!paymentModalState || !course || paymentSubmittingAction) return;
+    setPaymentSubmittingAction("retry");
+    setPaymentErrorMessage("");
+
+    try {
+      const tx = await createTransactionApi({
+        itemType: paymentModalState.itemType,
+        courseId: course.id,
+        lessonId:
+          paymentModalState.itemType === "lesson"
+            ? paymentModalState.chapter?.id
+            : null,
+        paymentMethod: paymentMethod || paymentModalState.method || "upi",
+        currency: "INR",
+      });
+      if (!tx) {
+        setPaymentErrorMessage("Unable to create retry transaction.");
+        return;
+      }
+      setPaymentModalState((prev) =>
+        prev
+          ? {
+              ...prev,
+              transaction: tx,
+              method: paymentMethod || prev.method || "upi",
+            }
+          : prev
+      );
+      await refreshCoursePendingTransactions(course.id);
+    } catch (err) {
+      const msg = err?.message || "Failed to retry payment.";
+      setPaymentErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setPaymentSubmittingAction(null);
     }
   };
 
   const progress = useMemo(() => {
-    if (!isApiCourse) {
-      return getCourseWatchProgress(course, watchedMap);
-    }
     const validIds = new Set(allLessons.map((l) => l.id));
     const watchedIds = apiWatchSnapshot.watchedIds.filter((id) =>
       validIds.has(id)
     );
-    const totalCount = allLessons.length;
-    const watchedCount = watchedIds.length;
+    const totalCount = allLessons.length || Number(apiEnrollment?.totalVideosCount) || 0;
+    const watchedCount = watchedIds.length || Number(apiEnrollment?.completedVideosCount) || 0;
     const percentage =
-      totalCount > 0 ? Math.round((watchedCount / totalCount) * 100) : 0;
+      allLessons.length > 0
+        ? Math.round((watchedIds.length / allLessons.length) * 100)
+        : Number(apiEnrollment?.progressPercentage) || 0;
     return {
       watchedIds,
       watchedCount,
       totalCount,
       percentage,
-      isCompleted: totalCount > 0 && watchedCount >= totalCount,
-      isWatched: watchedCount > 0,
+      isCompleted:
+        apiEnrollment?.status === "completed" ||
+        (totalCount > 0 && watchedCount >= totalCount),
+      isWatched: watchedCount > 0 || percentage > 0,
     };
-  }, [isApiCourse, course, watchedMap, allLessons, apiWatchSnapshot]);
+  }, [allLessons, apiWatchSnapshot, apiEnrollment]);
+
+  const isCourseCompleted =
+    Boolean(apiEnrollment) &&
+    progress.totalCount > 0 &&
+    progress.percentage >= 100;
+
+  const handleOpenFeedbackModal = async () => {
+    if (!course || !isCourseCompleted) {
+      toast.info("Complete 100% of this course before giving feedback.");
+      return;
+    }
+    setFeedbackModalOpen(true);
+    if (user) {
+      setCheckingFeedback(true);
+      try {
+        const myFeedbackList = await fetchMyFeedbackApi();
+        const matched = myFeedbackList.find(
+          (fb) => String(fb?.course?._id || fb?.course || "") === String(course.id)
+        );
+        setMyCourseFeedback(matched || null);
+      } catch {
+        // Keep current cached state if refresh fails
+      } finally {
+        setCheckingFeedback(false);
+      }
+    }
+  };
+
+  const handleFeedbackSubmitted = (result) => {
+    if (result?.feedback) {
+      setMyCourseFeedback(result.feedback);
+    }
+    if (result?.courseRatingSummary) {
+      setApiCourse((prev) =>
+        prev
+          ? {
+              ...prev,
+              rating: Number(result.courseRatingSummary.averageRating) || 0,
+              reviewCount: Number(result.courseRatingSummary.ratingsCount) || 0,
+              reviewsCount: Number(result.courseRatingSummary.ratingsCount) || 0,
+            }
+          : prev
+      );
+    }
+  };
+
+  const { prevLessonTarget, nextLessonTarget } = useMemo(() => {
+    if (!allLessons.length) {
+      return { prevLessonTarget: null, nextLessonTarget: null };
+    }
+    if (apiResume.prevVideoId || apiResume.nextVideoId) {
+      const prevMatch = apiResume.prevVideoId
+        ? allLessons.find((l) => l.id === String(apiResume.prevVideoId)) || null
+        : null;
+      const nextMatch = apiResume.nextVideoId
+        ? allLessons.find((l) => l.id === String(apiResume.nextVideoId)) || null
+        : null;
+      if (prevMatch || nextMatch) {
+        return { prevLessonTarget: prevMatch, nextLessonTarget: nextMatch };
+      }
+    }
+    return {
+      prevLessonTarget: currentLessonIndex > 0 ? allLessons[currentLessonIndex - 1] : null,
+      nextLessonTarget:
+        currentLessonIndex >= 0 && currentLessonIndex < allLessons.length - 1
+          ? allLessons[currentLessonIndex + 1]
+          : null,
+    };
+  }, [allLessons, apiResume, currentLessonIndex]);
 
   const persistVideoPosition = (
     videoEl,
@@ -464,7 +671,7 @@ export const UserCourseDetails = () => {
 
     lastSavedSecRef.current = sec;
 
-    if (isApiCourse && isMongoObjectId(activeLesson.id)) {
+    if (isMongoObjectId(activeLesson.id)) {
       if (forceStateSync) {
         setApiWatchSnapshot((prev) => ({
           ...prev,
@@ -482,37 +689,38 @@ export const UserCourseDetails = () => {
         lastApiSyncSecRef.current = sec;
         updateStudentVideoProgressApi(activeLesson.id, {
           watchedSeconds: sec,
-        }).catch(() => {});
+        })
+          .then((res) => {
+            if (res?.enrollment) setApiEnrollment(res.enrollment);
+            if (res?.prevVideoId !== undefined || res?.nextVideoId !== undefined) {
+              setApiResume({
+                prevVideoId: res.prevVideoId || null,
+                nextVideoId: res.nextVideoId || null,
+              });
+            }
+          })
+          .catch(() => {});
       }
-      return;
-    }
-
-    saveLessonStoppedTime(
-      course.id,
-      activeLesson.id,
-      sec,
-      videoEl.duration || 0
-    );
-
-    if (forceStateSync) {
-      setResumeState(getCourseResumeState(course.id));
     }
   };
 
   const handleVideoLoadedMetadata = (e) => {
     const vid = e.currentTarget;
     const pending = pendingSeekRef.current;
-    if (
-      pending &&
-      pending.lessonId === activeLesson?.id &&
-      pending.time > 0 &&
-      Number.isFinite(vid.duration)
-    ) {
-      const target = Math.min(pending.time, Math.max(0, vid.duration - 1));
+    const seekTime =
+      pending && pending.lessonId === activeLesson?.id
+        ? pending.time
+        : initialSeekAppliedForRef.current !== activeLesson?.id &&
+            activeStoppedSeconds > 0
+          ? activeStoppedSeconds
+          : 0;
+    if (seekTime > 0 && Number.isFinite(vid.duration)) {
+      const target = Math.min(seekTime, Math.max(0, vid.duration - 1));
       if (target > 0) {
         vid.currentTime = target;
       }
       pendingSeekRef.current = null;
+      initialSeekAppliedForRef.current = activeLesson?.id || null;
     }
   };
 
@@ -533,36 +741,37 @@ export const UserCourseDetails = () => {
   };
 
   const handleVideoEnded = () => {
-    if (!course || !activeLesson) return;
+    if (!course || !activeLesson || !isMongoObjectId(activeLesson.id)) return;
 
-    if (isApiCourse && isMongoObjectId(activeLesson.id)) {
-      const durationSec = Math.round(
-        Number(videoRef.current?.duration) ||
-          Number(activeLesson.durationSeconds) ||
-          0
-      );
-      setApiWatchSnapshot((prev) => {
-        const nextTimestamps = { ...prev.lessonTimestamps };
-        delete nextTimestamps[activeLesson.id];
-        return {
-          watchedIds: prev.watchedIds.includes(activeLesson.id)
-            ? prev.watchedIds
-            : [...prev.watchedIds, activeLesson.id],
-          lessonTimestamps: nextTimestamps,
-        };
-      });
-      updateStudentVideoProgressApi(activeLesson.id, {
-        watchedSeconds: durationSec,
-        isCompleted: true,
-      }).catch(() => {});
-      toast.success(`Completed "${activeLesson.title}"`);
-      return;
-    }
-
-    const nextWatched = toggleLessonWatched(course.id, activeLesson.id, true);
-    setWatchedMap(nextWatched);
-    clearLessonStoppedTime(course.id, activeLesson.id);
-    setResumeState(getCourseResumeState(course.id));
+    const durationSec = Math.round(
+      Number(videoRef.current?.duration) ||
+        Number(activeLesson.durationSeconds) ||
+        0
+    );
+    setApiWatchSnapshot((prev) => {
+      const nextTimestamps = { ...prev.lessonTimestamps };
+      delete nextTimestamps[activeLesson.id];
+      return {
+        watchedIds: prev.watchedIds.includes(activeLesson.id)
+          ? prev.watchedIds
+          : [...prev.watchedIds, activeLesson.id],
+        lessonTimestamps: nextTimestamps,
+      };
+    });
+    updateStudentVideoProgressApi(activeLesson.id, {
+      watchedSeconds: durationSec,
+      isCompleted: true,
+    })
+      .then((res) => {
+        if (res?.enrollment) setApiEnrollment(res.enrollment);
+        if (res?.prevVideoId !== undefined || res?.nextVideoId !== undefined) {
+          setApiResume({
+            prevVideoId: res.prevVideoId || null,
+            nextVideoId: res.nextVideoId || null,
+          });
+        }
+      })
+      .catch(() => {});
     toast.success(`Completed "${activeLesson.title}"`);
   };
 
@@ -572,20 +781,13 @@ export const UserCourseDetails = () => {
       persistVideoPosition(videoRef.current, false, false);
     }
 
-    const latestLessonsMap = isApiCourse
-      ? apiWatchSnapshot.lessonTimestamps
-      : getCourseResumeState(course.id).lessons;
-    const savedSec = Number(latestLessonsMap?.[lesson.id]?.stoppedAt) || 0;
+    const savedSec = Number(apiWatchSnapshot.lessonTimestamps?.[lesson.id]?.stoppedAt) || 0;
     pendingSeekRef.current =
       savedSec > 0 ? { lessonId: lesson.id, time: savedSec } : null;
     lastSavedSecRef.current = savedSec;
     lastApiSyncSecRef.current = savedSec;
 
     setSelectedLessonId(lesson.id);
-    if (!isApiCourse) {
-      saveLessonStoppedTime(course.id, lesson.id, savedSec);
-      setResumeState(getCourseResumeState(course.id));
-    }
 
     if (autoPlay) {
       setTimeout(() => {
@@ -608,40 +810,38 @@ export const UserCourseDetails = () => {
   const handleRestartLesson = () => {
     if (!course || !activeLesson || !videoRef.current) return;
     videoRef.current.currentTime = 0;
-    if (!isApiCourse) {
-      clearLessonStoppedTime(course.id, activeLesson.id);
-      setResumeState(getCourseResumeState(course.id));
+    lastSavedSecRef.current = 0;
+    lastApiSyncSecRef.current = 0;
+    pendingSeekRef.current = null;
+    if (isMongoObjectId(activeLesson.id)) {
+      setApiWatchSnapshot((prev) => {
+        const nextTimestamps = { ...prev.lessonTimestamps };
+        delete nextTimestamps[activeLesson.id];
+        return { ...prev, lessonTimestamps: nextTimestamps };
+      });
+      updateStudentVideoProgressApi(activeLesson.id, {
+        watchedSeconds: 0,
+      }).catch(() => {});
     }
     videoRef.current.play?.().catch(() => {});
   };
 
   const handleToggleSave = async () => {
     if (!course) return;
-    if (isApiCourse) {
-      const wasSaved = savedIds.includes(course.id);
-      try {
-        await toggleSaveCourseApi(course.id, !wasSaved);
-        setSavedIds((prev) =>
-          wasSaved ? prev.filter((id) => id !== course.id) : [...prev, course.id]
-        );
-        toast.success(
-          !wasSaved
-            ? `Saved "${course.title}"`
-            : `Removed "${course.title}" from saved courses`
-        );
-      } catch (err) {
-        toast.error(err?.message || "Failed to update saved courses.");
-      }
-      return;
+    const wasSaved = savedIds.includes(course.id);
+    try {
+      await toggleSaveCourseApi(course.id, !wasSaved);
+      setSavedIds((prev) =>
+        wasSaved ? prev.filter((id) => id !== course.id) : [...prev, course.id]
+      );
+      toast.success(
+        !wasSaved
+          ? `Saved "${course.title}"`
+          : `Removed "${course.title}" from saved courses`
+      );
+    } catch (err) {
+      toast.error(err?.message || "Failed to update saved courses.");
     }
-
-    const { next, isSaved: nowSaved } = toggleSavedCourseId(course.id);
-    setSavedIds(next);
-    toast.success(
-      nowSaved
-        ? `Saved "${course.title}"`
-        : `Removed "${course.title}" from saved courses`
-    );
   };
 
   const handleEnroll = () => {
@@ -655,27 +855,27 @@ export const UserCourseDetails = () => {
 
   const handleToggleWatchedStatus = (e, lesson) => {
     e.stopPropagation();
-    if (!course) return;
-    if (isApiCourse && isMongoObjectId(lesson.id)) {
-      const currentlyWatched = apiWatchSnapshot.watchedIds.includes(lesson.id);
-      const nextWatched = !currentlyWatched;
-      setApiWatchSnapshot((prev) => ({
-        ...prev,
-        watchedIds: nextWatched
-          ? [...prev.watchedIds, lesson.id]
-          : prev.watchedIds.filter((id) => id !== lesson.id),
-      }));
-      updateStudentVideoProgressApi(lesson.id, {
-        watchedSeconds: Number(
-          apiWatchSnapshot.lessonTimestamps?.[lesson.id]?.stoppedAt || 0
-        ),
-        isCompleted: nextWatched,
-      }).catch(() => {});
-      return;
-    }
-
-    const nextMap = toggleLessonWatched(course.id, lesson.id);
-    setWatchedMap(nextMap);
+    if (!course || !isMongoObjectId(lesson.id)) return;
+    const currentlyWatched = apiWatchSnapshot.watchedIds.includes(lesson.id);
+    const nextWatched = !currentlyWatched;
+    setApiWatchSnapshot((prev) => ({
+      ...prev,
+      watchedIds: nextWatched
+        ? [...prev.watchedIds, lesson.id]
+        : prev.watchedIds.filter((id) => id !== lesson.id),
+    }));
+    updateStudentVideoProgressApi(lesson.id, {
+      watchedSeconds: Number(
+        apiWatchSnapshot.lessonTimestamps?.[lesson.id]?.stoppedAt || 0
+      ),
+      isCompleted: nextWatched,
+    })
+      .then((res) => {
+        if (res?.enrollment) {
+          setApiEnrollment(res.enrollment);
+        }
+      })
+      .catch(() => {});
   };
 
   const breadcrumbItems = isMyLearningView
@@ -708,6 +908,27 @@ export const UserCourseDetails = () => {
 
           {course && (
             <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+              {isCourseCompleted && (
+                <button
+                  type="button"
+                  onClick={handleOpenFeedbackModal}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-semibold shadow-xs transition ${
+                    myCourseFeedback
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                      : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  }`}
+                >
+                  {myCourseFeedback ? (
+                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                  ) : (
+                    <MessageSquare className="h-3.5 w-3.5 text-[#f0440a]" />
+                  )}
+                  {myCourseFeedback
+                    ? `Feedback (${myCourseFeedback.rating}/5)`
+                    : "Give Feedback"}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleToggleSave}
@@ -740,6 +961,26 @@ export const UserCourseDetails = () => {
             </div>
           )}
         </div>
+
+        {visiblePendingTransactions.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <div className="flex items-center gap-2.5">
+              <Clock className="h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                You have{" "}
+                <strong>{visiblePendingTransactions.length} pending payment</strong>{" "}
+                (Ref: {visiblePendingTransactions[0].transactionRef || "Pending"}) for this course.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleResumePendingPayment(visiblePendingTransactions[0])}
+              className="cursor-pointer rounded-full bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-amber-600"
+            >
+              Complete Payment
+            </button>
+          </div>
+        )}
 
         {loadingApiCourse && !course ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white py-20 text-sm text-slate-500">
@@ -827,6 +1068,17 @@ export const UserCourseDetails = () => {
             onToggleWatched={handleToggleWatchedStatus}
             onUnlockChapter={handleOpenChapterPurchase}
             onUnlockCourse={handleOpenCoursePurchase}
+            hasPrevLesson={Boolean(prevLessonTarget)}
+            hasNextLesson={Boolean(nextLessonTarget)}
+            onPrevLesson={
+              prevLessonTarget ? () => handleSelectLesson(prevLessonTarget, true) : undefined
+            }
+            onNextLesson={
+              nextLessonTarget ? () => handleSelectLesson(nextLessonTarget, true) : undefined
+            }
+            isCourseCompleted={isCourseCompleted}
+            myFeedback={myCourseFeedback}
+            onOpenFeedback={handleOpenFeedbackModal}
           />
         )}
       </div>
@@ -841,9 +1093,53 @@ export const UserCourseDetails = () => {
         chapters={chapters}
         courseFee={courseFee}
         originalFee={originalFee}
-        onClose={() => setUnlockModalState(null)}
+        pendingTransaction={activePendingTransaction}
+        initiatingPayment={initiatingPayment}
+        onResumePending={handleResumePendingPayment}
+        onClose={() => {
+          if (!initiatingPayment) {
+            setUnlockModalState(null);
+          }
+        }}
         onPurchaseChapter={handleCompleteChapterPurchase}
         onPurchaseCourse={handleCompleteCoursePurchase}
+      />
+
+      {/* Payment Gateway Checkout Modal (Success / Failure / Pending) */}
+      <CoursePaymentModal
+        open={Boolean(paymentModalState)}
+        transaction={paymentModalState?.transaction || null}
+        course={course}
+        chapter={paymentModalState?.chapter || null}
+        itemType={paymentModalState?.itemType || "course"}
+        selectedMethod={paymentModalState?.method || "upi"}
+        onSelectMethod={(method) =>
+          setPaymentModalState((prev) => (prev ? { ...prev, method } : prev))
+        }
+        submittingAction={paymentSubmittingAction}
+        errorMessage={paymentErrorMessage}
+        onPaymentSuccess={handlePaymentSuccess}
+        onPaymentFailure={handlePaymentFailure}
+        onPaymentPending={handlePaymentPending}
+        onRetryPayment={handleRetryPayment}
+        onClose={() => {
+          if (!paymentSubmittingAction) {
+            setPaymentModalState(null);
+            setPaymentErrorMessage("");
+          }
+        }}
+      />
+
+      {/* 100% Completed Course Feedback Modal */}
+      <CourseFeedbackModal
+        open={feedbackModalOpen}
+        course={course}
+        isCompleted={isCourseCompleted}
+        existingFeedback={myCourseFeedback}
+        checkingExisting={checkingFeedback}
+        onSyncExisting={(existing) => setMyCourseFeedback(existing || null)}
+        onSubmitted={handleFeedbackSubmitted}
+        onClose={() => setFeedbackModalOpen(false)}
       />
 
       {purchaseSuccess && (
