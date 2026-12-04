@@ -6,8 +6,7 @@ import { getLessonVideoUrl } from "../../services/instructorCourseService";
 import { getSampleLessonVideoUrl } from "../../services/learningService";
 import { isPrivateLessonVideo } from "../../services/lessonVideoService";
 
-const SAMPLE_VIDEO_URL =
-  "https://www.w3schools.com/html/mov_bbb.mp4";
+const SAMPLE_VIDEO_URL = "https://www.w3schools.com/html/mov_bbb.mp4";
 
 export default function CourseVideoModal({
   open,
@@ -28,11 +27,12 @@ export default function CourseVideoModal({
 
   if (!open || !course) return null;
 
-  const currentLesson = activeLesson || lessons[0] || {
-    id: "intro",
-    title: "Course Introduction & Overview",
-    duration: "02:30",
-  };
+  const currentLesson = activeLesson ||
+    lessons[0] || {
+      id: "intro",
+      title: "Course Introduction & Overview",
+      duration: "02:30",
+    };
 
   const usePrivatePlayer = isPrivateLessonVideo(currentLesson, course);
   const resolvedVideoUrl = usePrivatePlayer
@@ -74,7 +74,9 @@ export default function CourseVideoModal({
                   }`}
             </p>
             <h2 className="mt-0.5 truncate text-base font-bold text-white sm:text-lg">
-              {currentLesson.id === "intro" ? course.title : currentLesson.title}
+              {currentLesson.id === "intro"
+                ? course.title
+                : currentLesson.title}
             </h2>
           </div>
 
