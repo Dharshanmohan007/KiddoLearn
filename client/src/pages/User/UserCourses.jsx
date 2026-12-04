@@ -1,21 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import { BookOpen, Sparkles } from "lucide-react";
+import { BookOpen, Loader2, Sparkles } from "lucide-react";
 import UserLayout from "../../components/User/UserLayout";
 import CourseCard from "../../components/User/CourseCard";
 import CourseFilterBar from "../../components/User/CourseFilterBar";
 import { useAuth } from "../../context/AuthContext";
-import { COURSES } from "../../data/coursesData";
 import {
-  getSavedCourseIds,
-  getStudentOnboardingInfo,
-  partitionSuggestedAndRelated,
-  toggleSavedCourseId,
-} from "../../services/learningService";
-import {
+  fetchEnrolledCoursesApi,
   fetchPublishedCoursesApi,
-  isMongoObjectId,
+  fetchRecommendedCoursesApi,
+  fetchSavedCoursesApi,
   toggleSaveCourseApi,
 } from "../../services/studentApiService";
 import {
@@ -30,62 +25,89 @@ export const UserCourses = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [filters, setFilters] = useState(DEFAULT_COURSE_FILTERS);
-  const [savedIds, setSavedIds] = useState(getSavedCourseIds);
+  const [savedIds, setSavedIds] = useState([]);
   const [apiCourses, setApiCourses] = useState([]);
+  const [apiEnrolledCourses, setApiEnrolledCourses] = useState([]);
+  const [apiRecommendedCourses, setApiRecommendedCourses] = useState([]);
+  const [apiSavedCourses, setApiSavedCourses] = useState([]);
+  const [loadingCourses, setLoadingCourses] = useState(true);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     let active = true;
-    fetchPublishedCoursesApi(user)
-      .then((list) => {
+    Promise.allSettled([
+      fetchPublishedCoursesApi(user),
+      fetchEnrolledCoursesApi(user),
+      fetchRecommendedCoursesApi(user),
+      fetchSavedCoursesApi(user),
+    ])
+      .then(([catalogRes, enrolledRes, recommendedRes, savedRes]) => {
         if (!active) return;
-        setApiCourses(list);
-        const remoteSavedIds = list.filter((c) => c.isSaved).map((c) => c.id);
-        if (remoteSavedIds.length > 0) {
-          setSavedIds((prev) => Array.from(new Set([...prev, ...remoteSavedIds])));
-        }
+
+        const catalogList =
+          catalogRes.status === "fulfilled" && Array.isArray(catalogRes.value)
+            ? catalogRes.value
+            : [];
+        const enrolledList =
+          enrolledRes.status === "fulfilled" && Array.isArray(enrolledRes.value)
+            ? enrolledRes.value
+            : [];
+        const recommendedList =
+          recommendedRes.status === "fulfilled" && Array.isArray(recommendedRes.value)
+            ? recommendedRes.value
+            : [];
+        const savedList =
+          savedRes.status === "fulfilled" && Array.isArray(savedRes.value)
+            ? savedRes.value
+            : [];
+
+        setApiCourses(catalogList);
+        setApiEnrolledCourses(enrolledList);
+        setApiRecommendedCourses(recommendedList);
+        setApiSavedCourses(savedList);
+
+        const remoteSavedIds = new Set([
+          ...catalogList.filter((c) => c.isSaved).map((c) => c.id),
+          ...savedList.map((c) => c.id),
+        ]);
+        setSavedIds(Array.from(remoteSavedIds));
       })
-      .catch(() => {
-        if (active) setApiCourses([]);
+      .finally(() => {
+        if (active) setLoadingCourses(false);
       });
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, reloadNonce]);
 
   const showSavedOnly = searchParams.get("saved") === "true";
   const firstName = user?.profile?.firstName || "Learner";
-
-  const onboardingInfo = useMemo(
-    () => getStudentOnboardingInfo(user),
-    [user]
-  );
+  const gradeLabel = String(
+    user?.profile?.grade || user?.profile?.gradeLevel || user?.grade || ""
+  ).trim();
 
   const handleToggleSave = async (course) => {
     const wasSaved = savedIds.includes(course.id);
-    if (isMongoObjectId(course.id)) {
-      try {
-        await toggleSaveCourseApi(course.id, !wasSaved);
-        setSavedIds((prev) =>
-          wasSaved ? prev.filter((id) => id !== course.id) : [...prev, course.id]
-        );
-        toast.success(
-          !wasSaved
-            ? `Saved "${course.title}"`
-            : `Removed "${course.title}" from saved courses`
-        );
-      } catch (err) {
-        toast.error(err?.message || "Failed to update saved courses.");
-      }
-      return;
+    try {
+      await toggleSaveCourseApi(course.id, !wasSaved);
+      setSavedIds((prev) =>
+        wasSaved ? prev.filter((id) => id !== course.id) : [...prev, course.id]
+      );
+      setApiSavedCourses((prev) =>
+        wasSaved
+          ? prev.filter((c) => c.id !== course.id)
+          : prev.some((c) => c.id === course.id)
+            ? prev
+            : [{ ...course, isSaved: true }, ...prev]
+      );
+      toast.success(
+        !wasSaved
+          ? `Saved "${course.title}"`
+          : `Removed "${course.title}" from saved courses`
+      );
+    } catch (err) {
+      toast.error(err?.message || "Failed to update saved courses.");
     }
-
-    const { next, isSaved } = toggleSavedCourseId(course.id);
-    setSavedIds(next);
-    toast.success(
-      isSaved
-        ? `Saved "${course.title}"`
-        : `Removed "${course.title}" from saved courses`
-    );
   };
 
   const handleExploreCourse = (course) => {
@@ -94,16 +116,25 @@ export const UserCourses = () => {
     });
   };
 
-  const mergedCourses = useMemo(() => {
-    if (!apiCourses.length) return COURSES;
-    const apiIds = new Set(apiCourses.map((c) => c.id));
-    return [...apiCourses, ...COURSES.filter((c) => !apiIds.has(c.id))];
-  }, [apiCourses]);
+  const backendCourses = useMemo(() => {
+    const enrolledMap = new Map(apiEnrolledCourses.map((c) => [c.id, c]));
+    const enrichedCatalog = apiCourses.map((c) => {
+      const match = enrolledMap.get(c.id);
+      return match
+        ? { ...c, isEnrolled: true, enrollment: match.enrollment || c.enrollment }
+        : c;
+    });
+    const catalogIds = new Set(enrichedCatalog.map((c) => c.id));
+    return [
+      ...enrichedCatalog,
+      ...apiEnrolledCourses.filter((c) => !catalogIds.has(c.id)),
+    ];
+  }, [apiCourses, apiEnrolledCourses]);
 
   const baseCoursesPool = useMemo(() => {
-    if (!showSavedOnly) return mergedCourses;
-    return mergedCourses.filter((course) => savedIds.includes(course.id));
-  }, [mergedCourses, showSavedOnly, savedIds]);
+    if (showSavedOnly) return apiSavedCourses;
+    return backendCourses;
+  }, [showSavedOnly, apiSavedCourses, backendCourses]);
 
   const filteredCourses = useMemo(
     () =>
@@ -119,10 +150,15 @@ export const UserCourses = () => {
     hasActiveCourseFilters(filters) ||
     searchQuery.trim().length > 0;
 
-  const { suggested: suggestedCourses, related: relatedCourses } = useMemo(
-    () => partitionSuggestedAndRelated(filteredCourses, onboardingInfo, 4),
-    [filteredCourses, onboardingInfo]
-  );
+  const { suggested: suggestedCourses, related: relatedCourses } = useMemo(() => {
+    const suggested = filterAndSortCourses(apiRecommendedCourses, {
+      searchQuery,
+      filters,
+    });
+    const suggestedIds = new Set(suggested.map((c) => c.id));
+    const related = filteredCourses.filter((c) => !suggestedIds.has(c.id));
+    return { suggested, related };
+  }, [apiRecommendedCourses, filteredCourses, searchQuery, filters]);
 
   return (
     <UserLayout searchQuery={searchQuery} onSearchChange={setSearchQuery}>
@@ -167,15 +203,44 @@ export const UserCourses = () => {
 
           {/* Scrollable Cards Area ONLY */}
           <div className="flex-1 overflow-y-auto px-4 pt-2.5 pb-4 sm:px-5 sm:pt-3 sm:pb-5">
-            {filteredCourses.length === 0 ? (
+            {loadingCourses && filteredCourses.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] px-6 py-16 text-center">
+                <Loader2 className="h-8 w-8 animate-spin text-[#f0440a]" />
+                <p className="mt-3 text-xs font-semibold text-slate-600">
+                  {showSavedOnly
+                    ? "Loading saved courses..."
+                    : "Loading courses..."}
+                </p>
+              </div>
+            ) : !hasCustomQuery && suggestedCourses.length === 0 && relatedCourses.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] px-6 py-16 text-center">
                 <BookOpen className="h-10 w-10 text-slate-300" />
                 <h2 className="mt-3 text-base font-bold text-slate-900">
-                  No courses found
+                  No courses available yet
+                </h2>
+                <p className="mt-1 max-w-sm text-xs text-slate-500">
+                  Published and approved courses will appear here once available.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoadingCourses(true);
+                    setReloadNonce((n) => n + 1);
+                  }}
+                  className="mt-4 cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Refresh
+                </button>
+              </div>
+            ) : (hasCustomQuery ? filteredCourses.length === 0 : false) ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] px-6 py-16 text-center">
+                <BookOpen className="h-10 w-10 text-slate-300" />
+                <h2 className="mt-3 text-base font-bold text-slate-900">
+                  {showSavedOnly ? "No saved courses yet" : "No courses found"}
                 </h2>
                 <p className="mt-1 max-w-sm text-xs text-slate-500">
                   {showSavedOnly
-                    ? "Click the save icon on any course card to bookmark it here."
+                    ? "Click the bookmark icon on any course card to save it here."
                     : "Try adjusting your subject, board, rating, or search filter."}
                 </p>
               </div>
@@ -205,47 +270,50 @@ export const UserCourses = () => {
               </div>
             ) : (
               <div className="space-y-6">
-                {/* Row 1: Suggested Courses (from user onboarding class) */}
-                <div>
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <h2 className="headfont text-base font-bold text-slate-900 sm:text-lg">
-                        Suggested Courses
-                      </h2>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-[#f0440a]">
-                        <Sparkles className="h-3 w-3" />
-                        {onboardingInfo.gradeLabel
-                          ? `For ${onboardingInfo.gradeLabel}`
-                          : "Recommended"}
+                {/* Row 1: Suggested Courses from GET /courses?recommended=true */}
+                {suggestedCourses.length > 0 && (
+                  <div>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <h2 className="headfont text-base font-bold text-slate-900 sm:text-lg">
+                          Suggested Courses
+                        </h2>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-[#f0440a]">
+                          <Sparkles className="h-3 w-3" />
+                          {gradeLabel ? `For ${gradeLabel}` : "Recommended"}
+                        </span>
+                      </div>
+                      <span className="text-xs font-medium text-slate-400">
+                        Tailored to your profile
                       </span>
                     </div>
-                    <span className="text-xs font-medium text-slate-400">
-                      Tailored to your class profile
-                    </span>
-                  </div>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:gap-5">
-                    {suggestedCourses.map((course) => (
-                      <CourseCard
-                        key={course.id}
-                        course={course}
-                        isSaved={savedIds.includes(course.id)}
-                        onToggleSave={handleToggleSave}
-                        onExplore={handleExploreCourse}
-                      />
-                    ))}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:gap-5">
+                      {suggestedCourses.map((course) => (
+                        <CourseCard
+                          key={course.id}
+                          course={course}
+                          isSaved={savedIds.includes(course.id)}
+                          onToggleSave={handleToggleSave}
+                          onExplore={handleExploreCourse}
+                        />
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
 
-                {/* Next Rows: Related Courses */}
+                {/* Remaining Catalog Courses */}
                 {relatedCourses.length > 0 && (
                   <div>
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <h2 className="headfont text-base font-bold text-slate-900 sm:text-lg">
-                        Related Courses
+                        {suggestedCourses.length > 0
+                          ? "All Courses"
+                          : "Available Courses"}
                       </h2>
                       <span className="text-xs font-semibold text-slate-500">
-                        {relatedCourses.length} courses
+                        {relatedCourses.length} course
+                        {relatedCourses.length === 1 ? "" : "s"}
                       </span>
                     </div>
 

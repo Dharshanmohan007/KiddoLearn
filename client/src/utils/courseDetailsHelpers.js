@@ -243,9 +243,12 @@ export function normalizeCourseResources(rawResources, useFallback = true) {
  * pricing and padded indices.
  */
 export function normalizeCourseChapters(course) {
-  if (course?.isApiCourse) {
-    if (Array.isArray(course.chapters)) return course.chapters;
-    if (Array.isArray(course.curriculum)) return course.curriculum;
+  const isBackendCourse = Boolean(
+    course?.isApiCourse || /^[a-f\d]{24}$/i.test(String(course?._id || course?.id || ""))
+  );
+  if (isBackendCourse) {
+    if (Array.isArray(course?.chapters)) return course.chapters;
+    if (Array.isArray(course?.curriculum)) return course.curriculum;
     return [];
   }
 
@@ -301,7 +304,9 @@ export function normalizeCourseChapters(course) {
  */
 export function normalizeCourseForDetails(course) {
   if (!course) return null;
-  const isApiCourse = Boolean(course.isApiCourse);
+  const isApiCourse = Boolean(
+    course.isApiCourse || /^[a-f\d]{24}$/i.test(String(course._id || course.id || ""))
+  );
 
   const instructorName =
     typeof course.instructor === "string"
@@ -398,7 +403,7 @@ export function normalizeCourseForDetails(course) {
     reviewsCount,
     reviewsLabel: course.reviews || reviewsCount.toLocaleString("en-IN"),
     enrolledCount,
-    createdAt: course.createdAt || "2026-11-20T09:00:00.000Z",
+    createdAt: course.createdAt || null,
     learningOutcomes,
     courseIncludes,
     prerequisites,

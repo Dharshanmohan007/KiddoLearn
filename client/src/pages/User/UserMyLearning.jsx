@@ -1,19 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { BookOpen } from "lucide-react";
+import { BookOpen, Loader2 } from "lucide-react";
 import UserLayout from "../../components/User/UserLayout";
 import CourseCard from "../../components/User/CourseCard";
 import CourseFilterBar from "../../components/User/CourseFilterBar";
+import CourseFeedbackModal from "../../components/User/CourseFeedbackModal";
 import { useAuth } from "../../context/AuthContext";
 import {
-  getMyLearningCourses,
-  getSavedCourseIds,
-  toggleSavedCourseId,
-} from "../../services/learningService";
-import {
+  buildMyLearningEntries,
   fetchEnrolledCoursesApi,
-  isMongoObjectId,
+  fetchMyFeedbackApi,
+  fetchMyProgressApi,
+  fetchSavedCoursesApi,
   toggleSaveCourseApi,
 } from "../../services/studentApiService";
 import {
@@ -34,92 +33,142 @@ export const UserMyLearning = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [filters, setFilters] = useState(DEFAULT_COURSE_FILTERS);
   const [filterTab, setFilterTab] = useState("all");
-  const [savedIds, setSavedIds] = useState(getSavedCourseIds);
-  const [apiEntries, setApiEntries] = useState([]);
+  const [savedIds, setSavedIds] = useState([]);
+  const [learningEntries, setLearningEntries] = useState([]);
+  const [feedbackByCourse, setFeedbackByCourse] = useState({});
+  const [feedbackTargetCourse, setFeedbackTargetCourse] = useState(null);
+  const [checkingFeedback, setCheckingFeedback] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    fetchEnrolledCoursesApi(user)
-      .then((courses) => {
+    Promise.allSettled([
+      fetchMyProgressApi(user),
+      fetchEnrolledCoursesApi(user),
+      fetchSavedCoursesApi(user),
+      user ? fetchMyFeedbackApi() : Promise.resolve([]),
+    ])
+      .then(([progressRes, enrolledRes, savedRes, myFeedbackRes]) => {
         if (!active) return;
-        const mapped = courses.map((course) => {
-          const enr = course.enrollment || {};
-          const totalCount =
-            Number(enr.totalVideosCount) || Number(course.lecturesCount) || 0;
-          const watchedCount = Number(enr.completedVideosCount) || 0;
-          const percentage = Number(enr.progressPercentage) || 0;
-          const isFullCourse = enr.accessType === "full";
-          return {
-            course,
-            isFullCourse,
-            isPurchased: true,
-            unlockedChapterIds: [],
-            accessLabel: isFullCourse ? "Full Course" : "Unlocked Chapters",
-            amountPaid: Number(course.fee ?? course.price ?? 0),
-            progress: {
-              watchedIds: [],
-              watchedCount,
-              totalCount,
-              percentage,
-              isCompleted:
-                enr.status === "completed" ||
-                (totalCount > 0 && percentage >= 100),
-              isWatched: watchedCount > 0 || percentage > 0,
-            },
-          };
+        const progressItems =
+          progressRes.status === "fulfilled" && Array.isArray(progressRes.value)
+            ? progressRes.value
+            : [];
+        const enrolledCourses =
+          enrolledRes.status === "fulfilled" && Array.isArray(enrolledRes.value)
+            ? enrolledRes.value
+            : [];
+        const savedCourses =
+          savedRes.status === "fulfilled" && Array.isArray(savedRes.value)
+            ? savedRes.value
+            : [];
+        const myFeedbackList =
+          myFeedbackRes.status === "fulfilled" && Array.isArray(myFeedbackRes.value)
+            ? myFeedbackRes.value
+            : [];
+
+        const nextFeedbackMap = {};
+        myFeedbackList.forEach((fb) => {
+          const cid = String(fb?.course?._id || fb?.course || "");
+          if (cid) nextFeedbackMap[cid] = fb;
         });
-        setApiEntries(mapped);
+
+        setLearningEntries(
+          buildMyLearningEntries({
+            progressItems,
+            enrolledCourses,
+            user,
+          })
+        );
+        setSavedIds(savedCourses.map((c) => c.id));
+        setFeedbackByCourse(nextFeedbackMap);
       })
-      .catch(() => {
-        if (active) setApiEntries([]);
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
   }, [user]);
 
-  const localLearningEntries = useMemo(() => getMyLearningCourses(), []);
-  const learningEntries = useMemo(() => {
-    if (!apiEntries.length) return localLearningEntries;
-    const apiIds = new Set(apiEntries.map((item) => item.course.id));
-    return [
-      ...apiEntries,
-      ...localLearningEntries.filter((item) => !apiIds.has(item.course.id)),
-    ];
-  }, [apiEntries, localLearningEntries]);
-
   const handleToggleSave = async (course) => {
     const wasSaved = savedIds.includes(course.id);
-    if (isMongoObjectId(course.id)) {
-      try {
-        await toggleSaveCourseApi(course.id, !wasSaved);
-        setSavedIds((prev) =>
-          wasSaved ? prev.filter((id) => id !== course.id) : [...prev, course.id]
-        );
-        toast.success(
-          !wasSaved
-            ? `Saved "${course.title}"`
-            : `Removed "${course.title}" from saved courses`
-        );
-      } catch (err) {
-        toast.error(err?.message || "Failed to update saved courses.");
-      }
-      return;
+    try {
+      await toggleSaveCourseApi(course.id, !wasSaved);
+      setSavedIds((prev) =>
+        wasSaved ? prev.filter((id) => id !== course.id) : [...prev, course.id]
+      );
+      toast.success(
+        !wasSaved
+          ? `Saved "${course.title}"`
+          : `Removed "${course.title}" from saved courses`
+      );
+    } catch (err) {
+      toast.error(err?.message || "Failed to update saved courses.");
     }
-
-    const { next, isSaved } = toggleSavedCourseId(course.id);
-    setSavedIds(next);
-    toast.success(
-      isSaved
-        ? `Saved "${course.title}"`
-        : `Removed "${course.title}" from saved courses`
-    );
   };
 
   const handleOpenCourse = (course) => {
     navigate(`/student/my-learning/${course.id}`, {
       state: { course, fromMyLearning: true },
     });
+  };
+
+  const applySummaryToEntries = (targetCourseId, summary) => {
+    if (!targetCourseId || !summary) return;
+    setLearningEntries((prev) =>
+      prev.map((entry) =>
+        entry.course.id === targetCourseId
+          ? {
+              ...entry,
+              course: {
+                ...entry.course,
+                rating: Number(summary.averageRating) || 0,
+                reviewCount: Number(summary.ratingsCount) || 0,
+              },
+            }
+          : entry
+      )
+    );
+  };
+
+  const handleOpenCourseFeedback = async (targetCourse) => {
+    if (!targetCourse?.id) return;
+    setFeedbackTargetCourse(targetCourse);
+    if (user) {
+      setCheckingFeedback(true);
+      try {
+        const myFeedbackList = await fetchMyFeedbackApi();
+        const nextMap = {};
+        myFeedbackList.forEach((fb) => {
+          const cid = String(fb?.course?._id || fb?.course || "");
+          if (cid) nextMap[cid] = fb;
+        });
+        setFeedbackByCourse(nextMap);
+      } catch {
+        // Keep cached feedback map if refresh fails
+      } finally {
+        setCheckingFeedback(false);
+      }
+    }
+  };
+
+  const handleFeedbackSubmitted = (result) => {
+    const cid = String(
+      result?.feedback?.course?._id ||
+        result?.feedback?.course ||
+        feedbackTargetCourse?.id ||
+        ""
+    );
+    if (cid && result?.feedback) {
+      setFeedbackByCourse((prev) => ({
+        ...prev,
+        [cid]: result.feedback,
+      }));
+    }
+    if (cid && result?.courseRatingSummary) {
+      applySummaryToEntries(cid, result.courseRatingSummary);
+    }
   };
 
   const filteredPool = useMemo(
@@ -151,6 +200,17 @@ export const UserMyLearning = () => {
       return true;
     });
   }, [filteredPool, filterTab]);
+
+  const isTargetCourseCompleted = useMemo(() => {
+    if (!feedbackTargetCourse?.id) return false;
+    const match = learningEntries.find(
+      (entry) => entry.course?.id === feedbackTargetCourse.id
+    );
+    return Boolean(
+      match?.progress?.isCompleted &&
+        Number(match?.progress?.percentage || 0) >= 100
+    );
+  }, [feedbackTargetCourse, learningEntries]);
 
   return (
     <UserLayout searchQuery={searchQuery} onSearchChange={setSearchQuery}>
@@ -229,7 +289,14 @@ export const UserMyLearning = () => {
               </div>
             </div>
 
-            {visibleEntries.length === 0 ? (
+            {loading && visibleEntries.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] px-6 py-16 text-center">
+                <Loader2 className="h-8 w-8 animate-spin text-[#f0440a]" />
+                <p className="mt-3 text-xs font-semibold text-slate-600">
+                  Loading your courses and progress...
+                </p>
+              </div>
+            ) : visibleEntries.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-2xl bg-[var(--course-card-bg,#f4f4f4)] px-6 py-16 text-center">
                 <BookOpen className="h-10 w-10 text-slate-300" />
                 <h2 className="mt-3 text-base font-bold text-slate-900">
@@ -270,6 +337,8 @@ export const UserMyLearning = () => {
                         accessLabel,
                         amountPaid,
                         progress,
+                        myFeedback: feedbackByCourse[course.id] || null,
+                        onGiveFeedback: handleOpenCourseFeedback,
                       }}
                     />
                   )
@@ -279,6 +348,28 @@ export const UserMyLearning = () => {
           </div>
         </div>
       </div>
+
+      <CourseFeedbackModal
+        open={Boolean(feedbackTargetCourse)}
+        course={feedbackTargetCourse}
+        isCompleted={isTargetCourseCompleted}
+        existingFeedback={
+          feedbackTargetCourse
+            ? feedbackByCourse[feedbackTargetCourse.id] || null
+            : null
+        }
+        checkingExisting={checkingFeedback}
+        onSyncExisting={(existing) => {
+          if (feedbackTargetCourse?.id && existing) {
+            setFeedbackByCourse((prev) => ({
+              ...prev,
+              [feedbackTargetCourse.id]: existing,
+            }));
+          }
+        }}
+        onSubmitted={handleFeedbackSubmitted}
+        onClose={() => setFeedbackTargetCourse(null)}
+      />
     </UserLayout>
   );
 };

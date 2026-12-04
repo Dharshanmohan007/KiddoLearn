@@ -12,8 +12,11 @@ export default function CourseUnlockModal({
   chapter = null,
   lesson = null,
   chapters = [],
-  courseFee = 499,
+  courseFee = 0,
   originalFee = 0,
+  pendingTransaction = null,
+  initiatingPayment = false,
+  onResumePending,
   onClose,
   onPurchaseChapter,
   onPurchaseCourse,
@@ -42,7 +45,7 @@ export default function CourseUnlockModal({
     0
   );
 
-  const chapterPrice = Number(chapter?.price ?? 199);
+  const chapterPrice = Number(chapter?.price ?? 0);
   const activePrice = isChapterMode ? chapterPrice : courseFee;
 
   const chapterLessons = chapter?.lessons || [];
@@ -126,8 +129,8 @@ export default function CourseUnlockModal({
               <Clock className="h-3.5 w-3.5 text-[#f0440a]" />
               <span>
                 {isChapterMode
-                  ? chapter.duration || "45m"
-                  : course.duration || "12h 30m"}{" "}
+                  ? chapter.duration || "Self-paced"
+                  : course.duration || "Self-paced"}{" "}
                 of guided learning
               </span>
             </p>
@@ -196,8 +199,36 @@ export default function CourseUnlockModal({
           </div>
 
           <div className="space-y-2.5">
+            {pendingTransaction ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-left">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-amber-900">
+                    Pending Payment Found
+                  </span>
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
+                    {pendingTransaction.transactionRef || "Pending"}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-amber-800">
+                  Complete your previous pending transaction (₹
+                  {pendingTransaction.amount ?? (isChapterMode ? chapterPrice : courseFee)}) or
+                  start a fresh payment below.
+                </p>
+                <button
+                  type="button"
+                  disabled={initiatingPayment}
+                  onClick={() => onResumePending?.(pendingTransaction)}
+                  className="mt-2.5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-amber-500 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <span>Complete Pending Payment</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : null}
+
             <button
               type="button"
+              disabled={initiatingPayment}
               onClick={() => {
                 if (isChapterMode) {
                   onPurchaseChapter?.(chapter);
@@ -205,12 +236,14 @@ export default function CourseUnlockModal({
                   onPurchaseCourse?.();
                 }
               }}
-              className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#f0440a] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#f0440a]/25 transition hover:bg-[#cf3607]"
+              className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#f0440a] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#f0440a]/25 transition hover:bg-[#cf3607] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span>
-                {isChapterMode
-                  ? `Unlock This Chapter • ₹${chapterPrice}`
-                  : `Unlock Complete Course for ₹${courseFee}`}
+                {initiatingPayment
+                  ? "Opening Payment..."
+                  : isChapterMode
+                    ? `Unlock This Chapter • ₹${chapterPrice}`
+                    : `Unlock Complete Course for ₹${courseFee}`}
               </span>
               <ChevronRight className="h-4 w-4" />
             </button>
@@ -218,16 +251,20 @@ export default function CourseUnlockModal({
             {isChapterMode ? (
               <button
                 type="button"
+                disabled={initiatingPayment}
                 onClick={() => onPurchaseCourse?.()}
-                className="w-full cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-900 transition hover:border-[#f0440a]/40 hover:bg-indigo-50 hover:text-[#f0440a]"
+                className="w-full cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-900 transition hover:border-[#f0440a]/40 hover:bg-indigo-50 hover:text-[#f0440a] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Unlock Complete Course for ₹{courseFee}
+                {initiatingPayment
+                  ? "Please wait..."
+                  : `Unlock Complete Course for ₹${courseFee}`}
               </button>
             ) : (
               <button
                 type="button"
+                disabled={initiatingPayment}
                 onClick={onClose}
-                className="w-full cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+                className="w-full cursor-pointer rounded-full border border-slate-200 bg-white px-5 py-3 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Cancel
               </button>

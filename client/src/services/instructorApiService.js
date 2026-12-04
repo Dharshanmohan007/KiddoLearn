@@ -411,6 +411,7 @@ export const normalizeApiCourse = (raw, user = null) => {
     gradeLabel: eduLevel,
     level: eduLevel,
     eduCategory,
+    board: raw.board || eduCategory || "",
     category: specialization || eduCategory,
     specialization,
     skillLevel: raw.skillLevel || "All Levels",
@@ -424,10 +425,14 @@ export const normalizeApiCourse = (raw, user = null) => {
     price: fee,
     fee,
     originalFee: Number(raw.originalFee) || 0,
-    rating: Number(raw.rating) || 0,
-    reviewCount: Number(raw.reviewCount ?? raw.reviewsCount) || 0,
+    rating: Number(raw.averageRating ?? raw.rating) || 0,
+    reviewCount: Number(raw.ratingsCount ?? raw.reviewCount ?? raw.reviewsCount) || 0,
     enrolledCount: Number(raw.enrolledCount ?? raw.enrolled) || 0,
-    duration: raw.duration || "Self-paced",
+    duration:
+      raw.duration ||
+      (Number(raw.totalDuration) > 0
+        ? formatDurationFromSeconds(raw.totalDuration)
+        : "Self-paced"),
     instructor: {
       name: instructorName,
       designation: specialization || "KiddoLearn Educator",

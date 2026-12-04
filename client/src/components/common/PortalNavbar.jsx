@@ -10,7 +10,7 @@ export const PortalNavbar = ({
   onSearchSubmit,
   searchPlaceholder = "Search Course...",
   searchAriaLabel = "Search Course",
-  notifications = [],
+  notifications,
   profile = {},
   role = "Student",
   profileTo,

@@ -82,11 +82,7 @@ export function filterAndSortCourses(
     }
 
     if (filters.board !== "all") {
-      const courseBoard = (
-        course.board ||
-        course.eduCategory ||
-        "CBSE"
-      ).toLowerCase();
+      const courseBoard = (course.board || course.eduCategory || "").toLowerCase();
       if (courseBoard !== filters.board.toLowerCase()) return false;
     }
 

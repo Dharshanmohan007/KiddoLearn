@@ -3,7 +3,6 @@ import { Play, X } from "lucide-react";
 import CustomCourseVideoPlayer from "../User/CustomCourseVideoPlayer";
 import LessonVideoPlayer from "../User/LessonVideoPlayer";
 import { getLessonVideoUrl } from "../../services/instructorCourseService";
-import { getSampleLessonVideoUrl } from "../../services/learningService";
 import { isPrivateLessonVideo } from "../../services/lessonVideoService";
 
 const SAMPLE_VIDEO_URL = "https://www.w3schools.com/html/mov_bbb.mp4";
@@ -37,8 +36,7 @@ export default function CourseVideoModal({
   const usePrivatePlayer = isPrivateLessonVideo(currentLesson, course);
   const resolvedVideoUrl = usePrivatePlayer
     ? ""
-    : getLessonVideoUrl(currentLesson) ||
-      getSampleLessonVideoUrl(currentLesson, 0, course);
+    : getLessonVideoUrl(currentLesson) || "";
 
   return (
     <div
