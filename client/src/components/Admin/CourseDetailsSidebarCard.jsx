@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import StarRating from "../common/StarRating";
 import {
   Calendar,
   CheckCircle2,
@@ -19,11 +20,17 @@ import {
 } from "lucide-react";
 import { normalizeCourseForDetails } from "../../utils/courseDetailsHelpers";
 
-const RATING_BREAKDOWN = [
-  { stars: 5, pct: 88 },
-  { stars: 4, pct: 9 },
-  { stars: 3, pct: 2 },
-  { stars: 2, pct: 1 },
+const API_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
+
+const CUT_BOX =
+  "[clip-path:polygon(8%_0,100%_0,100%_74%,92%_100%,0_100%,0_26%)]";
+
+const EMPTY_RATING_BREAKDOWN = [
+  { stars: 5, pct: 0 },
+  { stars: 4, pct: 0 },
+  { stars: 3, pct: 0 },
+  { stars: 2, pct: 0 },
   { stars: 1, pct: 0 },
 ];
 
@@ -68,6 +75,26 @@ export default function CourseDetailsSidebarCard({
         ? [normalized.language]
         : ["English", "Hindi", "Tamil"];
   const extraLangsCount = Math.max(0, languages.length - 1);
+  const courseResources =
+    Array.isArray(course.resources) && course.resources.length > 0
+      ? course.resources
+      : DEFAULT_COURSE_RESOURCES;
+  const learningOutcomes =
+    Array.isArray(course.whatYouWillLearn) && course.whatYouWillLearn.length > 0
+      ? course.whatYouWillLearn
+      : LEARNING_OUTCOMES;
+  const courseIncludes =
+    Array.isArray(course.courseIncludes) && course.courseIncludes.length > 0
+      ? course.courseIncludes
+      : COURSE_INCLUDES;
+  const prerequisites =
+    Array.isArray(course.prerequisites) && course.prerequisites.length > 0
+      ? course.prerequisites
+      : PREREQUISITES;
+  const whoThisIsFor =
+    Array.isArray(course.targetAudience) && course.targetAudience.length > 0
+      ? course.targetAudience
+      : WHO_THIS_IS_FOR;
 
   const handleInstructorClick = () => {
     if (!enableAdminInstructorLink) return;
@@ -93,6 +120,47 @@ export default function CourseDetailsSidebarCard({
       },
     });
   };
+
+  const [feedbackStats, setFeedbackStats] = useState({
+    averageRating: null,
+    ratingsCount: null,
+    breakdown: EMPTY_RATING_BREAKDOWN,
+  });
+
+  useEffect(() => {
+    if (!course?.id) return undefined;
+    let active = true;
+
+    fetch(`${API_URL}/feedback?courseId=${encodeURIComponent(course.id)}`)
+      .then((res) => res.json())
+      .then((json) => {
+        if (!active || !json?.success) return;
+        setFeedbackStats({
+          averageRating: Number(json.averageRating) || 0,
+          ratingsCount: Number(json.ratingsCount) || 0,
+          breakdown:
+            Array.isArray(json.breakdown) && json.breakdown.length > 0
+              ? json.breakdown
+              : EMPTY_RATING_BREAKDOWN,
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [course?.id]);
+
+  const displayRating =
+    feedbackStats.averageRating !== null
+      ? feedbackStats.averageRating > 0
+        ? feedbackStats.averageRating.toFixed(1)
+        : "0.0"
+      : course.rating || "0.0";
+  const displayReviews =
+    feedbackStats.ratingsCount !== null
+      ? feedbackStats.ratingsCount.toLocaleString("en-IN")
+      : course.reviews || "0";
 
   return (
     <div className="min-w-0 space-y-4">
@@ -179,11 +247,7 @@ export default function CourseDetailsSidebarCard({
             <span className="font-bold text-slate-900">
               {normalized.ratingText}
             </span>
-            <div className="flex items-center gap-0.5 text-amber-400">
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} className="h-3.5 w-3.5 fill-current" />
-              ))}
-            </div>
+            <StarRating rating={displayRating} sizeClass="h-3.5 w-3.5" />
             <span className="text-slate-400">
               ({normalized.reviewsCount.toLocaleString()})
             </span>
@@ -210,6 +274,18 @@ export default function CourseDetailsSidebarCard({
         <p className="mb-2 mt-2 text-xs leading-relaxed text-slate-500 sm:text-sm">
           {normalized.overview || normalized.description}
         </p>
+
+        {isRejected && course.rejectionReason && (
+          <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/80 p-3 text-xs text-red-800">
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+            <div>
+              <p className="font-bold">Rejection Reason</p>
+              <p className="mt-0.5 leading-relaxed text-red-700">
+                {course.rejectionReason}
+              </p>
+            </div>
+          </div>
+        )}
 
         <dl className="mb-4 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -475,18 +551,11 @@ export default function CourseDetailsSidebarCard({
               </div>
             </div>
 
-            <div className="flex items-center gap-0.5">
-              {[...Array(5)].map((_, i) => (
-                <Star
-                  key={i}
-                  className="h-3.5 w-3.5 fill-amber-400 text-amber-400"
-                />
-              ))}
-            </div>
+            <StarRating rating={displayRating} sizeClass="h-3.5 w-3.5" />
           </div>
 
           <div className="mt-3.5 space-y-2">
-            {RATING_BREAKDOWN.map((row) => (
+            {feedbackStats.breakdown.map((row) => (
               <div key={row.stars} className="flex items-center gap-2 text-xs">
                 <span className="flex w-7 shrink-0 items-center gap-1 font-semibold text-slate-700">
                   {row.stars}

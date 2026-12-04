@@ -1,11 +1,21 @@
 import { ArrowUpRight, Clock, Star, Users } from "lucide-react";
+import React from "react";
+import { ArrowUpRight, Clock, RefreshCw, Users } from "lucide-react";
+import StarRating from "../common/StarRating";
 
 const CUTOUT_FILLET = {
   background:
     "radial-gradient(circle 18px at 0 0, transparent 17.5px, var(--app-surface, #ffffff) 18px)",
 };
 
-export default function InstructorCoursesTab({ courses = [], onOpenCourse }) {
+export default function InstructorCoursesTab({
+  courses = [],
+  loading = false,
+  onOpenCourse,
+  eyebrow = "/ Published & Drafts /",
+  heading = "Instructor Courses",
+  emptyText = "No courses published by this instructor yet.",
+}) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -19,7 +29,12 @@ export default function InstructorCoursesTab({ courses = [], onOpenCourse }) {
         </div>
       </div>
 
-      {courses.length === 0 ? (
+      {loading ? (
+        <div className="flex flex-col items-center justify-center py-12 text-xs text-slate-400">
+          <RefreshCw className="mb-2 h-5 w-5 animate-spin text-[#f0440a]" />
+          Loading courses...
+        </div>
+      ) : courses.length === 0 ? (
         <div className="py-12 text-center text-sm text-slate-500">
           No courses published by this instructor yet.
         </div>
@@ -73,14 +88,7 @@ export default function InstructorCoursesTab({ courses = [], onOpenCourse }) {
                       <span className="font-semibold text-slate-900">
                         {course.rating}
                       </span>
-                      <div className="flex items-center gap-0.5">
-                        {[...Array(5)].map((_, i) => (
-                          <Star
-                            key={i}
-                            className="h-3 w-3 fill-amber-400 text-amber-400"
-                          />
-                        ))}
-                      </div>
+                      <StarRating rating={course.rating} sizeClass="h-3 w-3" />
                       <span className="text-xs text-slate-400">
                         ({course.reviews})
                       </span>

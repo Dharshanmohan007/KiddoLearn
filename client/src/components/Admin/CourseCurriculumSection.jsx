@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
@@ -47,6 +47,15 @@ export default function CourseCurriculumSection({
   const [expandedIds, setExpandedIds] = useState(() =>
     activeChapterId ? [activeChapterId] : chapters[0] ? [chapters[0].id] : []
   );
+
+  useEffect(() => {
+    if (chapters.length > 0 && expandedIds.length === 0) {
+      setExpandedIds([chapters[0].id]);
+    }
+  }, [chapters]);
+
+  const allExpanded =
+    chapters.length > 0 && expandedIds.length === chapters.length;
 
   const toggleChapter = (id) => {
     setExpandedIds((prev) => (prev.includes(id) ? [] : [id]));
@@ -528,7 +537,8 @@ export default function CourseCurriculumSection({
                 )}
               </div>
             );
-          })}
+          })
+          )}
         </div>
         )}
       </section>

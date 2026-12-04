@@ -44,6 +44,12 @@ export default function FinanceGraph({
   const containerRef = useRef(null);
   const [size, setSize] = useState({ width: 400, height: 210 });
   const [activeIdx, setActiveIdx] = useState(null);
+  const [mode, setMode] = useState("live");
+
+  const chartData =
+    mode === "live" && Array.isArray(data) && data.length > 0
+      ? data
+      : DEFAULT_REVENUE;
 
   useEffect(() => {
     const el = containerRef.current;
@@ -95,7 +101,7 @@ export default function FinanceGraph({
         slotW,
       };
     });
-  }, [data, chartW, chartH, maxVal, pad.left, pad.top]);
+  }, [chartData, chartW, chartH, maxVal, pad.left, pad.top]);
 
   const linePath = useMemo(() => getSmoothSplinePath(points), [points]);
   const areaPath = useMemo(() => {
@@ -122,9 +128,28 @@ export default function FinanceGraph({
           </div>
         </div>
 
-        <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-[#f0440a]">
-          {data[0]?.month} – {latest.month}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[10px] font-semibold">
+            {["live", "sample"].map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => setMode(opt)}
+                className={`cursor-pointer rounded-md px-2 py-1 capitalize transition ${
+                  mode === opt
+                    ? "bg-white text-[#f0440a] shadow-2xs"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+
+          <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-[#f0440a]">
+            {chartData[0]?.month} – {latest.month}
+          </span>
+        </div>
       </div>
 
       {/* Smooth Spline Line Graph */}

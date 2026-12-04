@@ -1,12 +1,16 @@
 import React from "react";
-import { ArrowUpRight, Clock, Star } from "lucide-react";
+import { ArrowUpRight, Clock, RefreshCw, Star } from "lucide-react";
 
 const CUTOUT_FILLET = {
   background:
     "radial-gradient(circle 18px at 0 0, transparent 17.5px, var(--app-surface, #ffffff) 18px)",
 };
 
-export default function UserCoursesTab({ courses = [], onOpenCourse }) {
+export default function UserCoursesTab({
+  courses = [],
+  loading = false,
+  onOpenCourse,
+}) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
@@ -20,16 +24,20 @@ export default function UserCoursesTab({ courses = [], onOpenCourse }) {
         </div>
       </div>
 
-      {courses.length === 0 ? (
+      {loading ? (
+        <div className="flex flex-col items-center justify-center py-12 text-xs text-slate-400">
+          <RefreshCw className="mb-2 h-5 w-5 animate-spin text-[#f0440a]" />
+          Loading enrolled courses...
+        </div>
+      ) : courses.length === 0 ? (
         <div className="py-12 text-center text-sm text-slate-500">
           This student has not enrolled in any courses yet.
         </div>
       ) : (
         <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {courses.map((course, idx) => {
-            const progressPct = course.progress ?? [78, 54, 92][idx % 3];
-            const purchaseType =
-              course.purchaseType || (idx === 1 ? "Chapter 01–02" : "Full Course");
+          {courses.map((course) => {
+            const progressPct = course.progress ?? 0;
+            const purchaseType = course.purchaseType || "Full Course";
 
             return (
               <article
@@ -98,7 +106,7 @@ export default function UserCoursesTab({ courses = [], onOpenCourse }) {
                       Amount Paid
                     </p>
                     <span className="text-lg font-bold text-slate-900">
-                      {course.price}
+                      {course.amountPaid || course.price}
                     </span>
                   </div>
                 </div>
