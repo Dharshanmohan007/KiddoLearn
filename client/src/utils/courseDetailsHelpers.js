@@ -1,3 +1,5 @@
+import { resolvePlaybackUrl } from "../services/lessonVideoService";
+
 const DEFAULT_LEARNING_OUTCOMES = [
   "Master core concepts with structured visual lessons",
   "Solve chapter-wise practice exercises with hints",
@@ -167,9 +169,17 @@ export function normalizeCourseResources(rawResources, useFallback = true) {
   if (Array.isArray(rawResources)) {
     if (rawResources.length > 0) {
       return rawResources.map((item, idx) => {
-        if (item?.title && item?.type) return item;
-        const url = item?.url || "#";
+        const resolvedUrl = resolvePlaybackUrl(item?.url || "#", item?.provider);
+        if (item?.title && item?.type) {
+          return {
+            ...item,
+            id: item._id || item.id || `res-${idx}`,
+            url: resolvedUrl,
+          };
+        }
+        const url = resolvedUrl || "#";
         const fileName =
+          item?.originalName ||
           item?.name ||
           (item?.publicId ? String(item.publicId).split("/").pop() : "") ||
           (url !== "#" ? url.split("/").pop()?.split("?")[0] : "") ||
@@ -178,8 +188,10 @@ export function normalizeCourseResources(rawResources, useFallback = true) {
         const isPdf = lower.includes(".pdf");
         const isLink =
           url.startsWith("http") &&
+          !item?.provider &&
+          !url.includes("/uploads/") &&
           !isPdf &&
-          !lower.match(/\.(doc|docx|ppt|pptx|zip|xls|xlsx|csv|txt)(\?|$)/);
+          !lower.match(/\.(doc|docx|ppt|pptx|zip|rar|xls|xlsx|csv|txt)(\?|$)/);
 
         return {
           id: item?._id || item?.id || `res-${idx}`,
@@ -299,13 +311,35 @@ export function normalizeCourseForDetails(course) {
         : course.instructor?.name || "Learnix Educator";
 
   const feeNum = Number(course.fee);
-  const priceText =
-    course.price ||
-    (Number.isFinite(feeNum) && feeNum > 0
-      ? `₹${feeNum.toLocaleString("en-IN")}`
-      : isApiCourse
-        ? "Chapter-wise"
-        : "₹499");
+  const rawPriceNum = Number(course.price);
+  const hasFormattedPriceString =
+    typeof course.price === "string" &&
+    course.price.trim() !== "" &&
+    !/^\d+(\.\d+)?$/.test(course.price.trim());
+
+  let priceText;
+  if (hasFormattedPriceString) {
+    priceText = course.price.trim();
+  } else {
+    const resolvedNumericPrice =
+      course.price !== undefined &&
+      course.price !== null &&
+      course.price !== "" &&
+      Number.isFinite(rawPriceNum)
+        ? rawPriceNum
+        : Number.isFinite(feeNum)
+          ? feeNum
+          : null;
+
+    if (resolvedNumericPrice !== null) {
+      priceText =
+        resolvedNumericPrice > 0
+          ? `₹${resolvedNumericPrice.toLocaleString("en-IN")}`
+          : "Free";
+    } else {
+      priceText = isApiCourse ? "Chapter-wise" : "₹499";
+    }
+  }
 
   const reviewsCount = Number(
     course.reviewsCount ?? course.reviewCount ?? (isApiCourse ? 0 : 1240)

@@ -1,8 +1,10 @@
 import { useEffect } from "react";
 import { Play, X } from "lucide-react";
 import CustomCourseVideoPlayer from "../User/CustomCourseVideoPlayer";
+import LessonVideoPlayer from "../User/LessonVideoPlayer";
 import { getLessonVideoUrl } from "../../services/instructorCourseService";
 import { getSampleLessonVideoUrl } from "../../services/learningService";
+import { isPrivateLessonVideo } from "../../services/lessonVideoService";
 
 export default function CourseVideoModal({
   open,
@@ -29,9 +31,11 @@ export default function CourseVideoModal({
     duration: "02:30",
   };
 
-  const resolvedVideoUrl =
-    getLessonVideoUrl(currentLesson) ||
-    getSampleLessonVideoUrl(currentLesson, 0, course);
+  const usePrivatePlayer = isPrivateLessonVideo(currentLesson, course);
+  const resolvedVideoUrl = usePrivatePlayer
+    ? ""
+    : getLessonVideoUrl(currentLesson) ||
+      getSampleLessonVideoUrl(currentLesson, 0, course);
 
   return (
     <div
@@ -71,13 +75,21 @@ export default function CourseVideoModal({
 
         {/* Video Player */}
         <div className="bg-black px-5 pt-4 sm:px-6">
-          <CustomCourseVideoPlayer
-            course={course}
-            courseId={course.id}
-            lesson={currentLesson}
-            videoUrl={resolvedVideoUrl}
-            poster={course.image}
-          />
+          {usePrivatePlayer ? (
+            <LessonVideoPlayer
+              videoId={currentLesson.id || currentLesson._id}
+              title={currentLesson.title}
+              poster={course?.image}
+            />
+          ) : (
+            <CustomCourseVideoPlayer
+              course={course}
+              courseId={course.id}
+              lesson={currentLesson}
+              videoUrl={resolvedVideoUrl}
+              poster={course.image}
+            />
+          )}
         </div>
 
         {/* Sample / Preview Lessons List */}

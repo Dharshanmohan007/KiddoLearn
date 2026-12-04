@@ -1,15 +1,21 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { BookOpen } from "lucide-react";
 import UserLayout from "../../components/User/UserLayout";
 import CourseCard from "../../components/User/CourseCard";
 import CourseFilterBar from "../../components/User/CourseFilterBar";
+import { useAuth } from "../../context/AuthContext";
 import {
   getMyLearningCourses,
   getSavedCourseIds,
   toggleSavedCourseId,
 } from "../../services/learningService";
+import {
+  fetchEnrolledCoursesApi,
+  isMongoObjectId,
+  toggleSaveCourseApi,
+} from "../../services/studentApiService";
 import {
   DEFAULT_COURSE_FILTERS,
   filterAndSortCourses,
@@ -23,15 +29,84 @@ const LEARNING_TABS = [
 ];
 
 export const UserMyLearning = () => {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
   const [filters, setFilters] = useState(DEFAULT_COURSE_FILTERS);
   const [filterTab, setFilterTab] = useState("all");
   const [savedIds, setSavedIds] = useState(getSavedCourseIds);
+  const [apiEntries, setApiEntries] = useState([]);
 
-  const learningEntries = useMemo(() => getMyLearningCourses(), []);
+  useEffect(() => {
+    let active = true;
+    fetchEnrolledCoursesApi(user)
+      .then((courses) => {
+        if (!active) return;
+        const mapped = courses.map((course) => {
+          const enr = course.enrollment || {};
+          const totalCount =
+            Number(enr.totalVideosCount) || Number(course.lecturesCount) || 0;
+          const watchedCount = Number(enr.completedVideosCount) || 0;
+          const percentage = Number(enr.progressPercentage) || 0;
+          const isFullCourse = enr.accessType === "full";
+          return {
+            course,
+            isFullCourse,
+            isPurchased: true,
+            unlockedChapterIds: [],
+            accessLabel: isFullCourse ? "Full Course" : "Unlocked Chapters",
+            amountPaid: Number(course.fee ?? course.price ?? 0),
+            progress: {
+              watchedIds: [],
+              watchedCount,
+              totalCount,
+              percentage,
+              isCompleted:
+                enr.status === "completed" ||
+                (totalCount > 0 && percentage >= 100),
+              isWatched: watchedCount > 0 || percentage > 0,
+            },
+          };
+        });
+        setApiEntries(mapped);
+      })
+      .catch(() => {
+        if (active) setApiEntries([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
-  const handleToggleSave = (course) => {
+  const localLearningEntries = useMemo(() => getMyLearningCourses(), []);
+  const learningEntries = useMemo(() => {
+    if (!apiEntries.length) return localLearningEntries;
+    const apiIds = new Set(apiEntries.map((item) => item.course.id));
+    return [
+      ...apiEntries,
+      ...localLearningEntries.filter((item) => !apiIds.has(item.course.id)),
+    ];
+  }, [apiEntries, localLearningEntries]);
+
+  const handleToggleSave = async (course) => {
+    const wasSaved = savedIds.includes(course.id);
+    if (isMongoObjectId(course.id)) {
+      try {
+        await toggleSaveCourseApi(course.id, !wasSaved);
+        setSavedIds((prev) =>
+          wasSaved ? prev.filter((id) => id !== course.id) : [...prev, course.id]
+        );
+        toast.success(
+          !wasSaved
+            ? `Saved "${course.title}"`
+            : `Removed "${course.title}" from saved courses`
+        );
+      } catch (err) {
+        toast.error(err?.message || "Failed to update saved courses.");
+      }
+      return;
+    }
+
     const { next, isSaved } = toggleSavedCourseId(course.id);
     setSavedIds(next);
     toast.success(

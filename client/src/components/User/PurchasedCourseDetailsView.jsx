@@ -11,6 +11,8 @@ import {
   User,
 } from "lucide-react";
 import CustomCourseVideoPlayer from "./CustomCourseVideoPlayer";
+import LessonVideoPlayer from "./LessonVideoPlayer";
+import { isPrivateLessonVideo } from "../../services/lessonVideoService";
 import CourseCurriculumSection from "../Admin/CourseCurriculumSection";
 import { normalizeCourseForDetails } from "../../utils/courseDetailsHelpers";
 
@@ -91,21 +93,35 @@ export default function PurchasedCourseDetailsView({
       {/* ================= LEFT COLUMN: VIDEO PLAYER + LESSON NOTES ================= */}
       <div className="min-w-0 space-y-5 lg:col-span-7">
         {/* Custom Interactive Video Player (Play, Sound, Mute, Captions, Fullscreen) */}
-        <CustomCourseVideoPlayer
-          course={course}
-          courseId={course.id}
-          lesson={activeLesson}
-          videoUrl={activeVideoUrl}
-          poster={normalized.image}
-          videoRef={videoRef}
-          savedStoppedSeconds={activeStoppedSeconds}
-          lastWatchedWhen={activeStoppedWhen}
-          onLoadedMetadata={onVideoLoadedMetadata}
-          onTimeUpdate={onVideoTimeUpdate}
-          onPauseOrSeek={onVideoPauseOrSeek}
-          onEnded={onVideoEnded}
-          onRestartLesson={onRestartLesson}
-        />
+        {isPrivateLessonVideo(activeLesson, course) ? (
+          <LessonVideoPlayer
+            videoId={activeLesson?.id || activeLesson?._id}
+            title={activeLesson?.title}
+            poster={normalized.image}
+            videoRef={videoRef}
+            savedStoppedSeconds={activeStoppedSeconds}
+            onLoadedMetadata={onVideoLoadedMetadata}
+            onTimeUpdate={onVideoTimeUpdate}
+            onPauseOrSeek={onVideoPauseOrSeek}
+            onEnded={onVideoEnded}
+          />
+        ) : (
+          <CustomCourseVideoPlayer
+            course={course}
+            courseId={course.id}
+            lesson={activeLesson}
+            videoUrl={activeVideoUrl}
+            poster={normalized.image}
+            videoRef={videoRef}
+            savedStoppedSeconds={activeStoppedSeconds}
+            lastWatchedWhen={activeStoppedWhen}
+            onLoadedMetadata={onVideoLoadedMetadata}
+            onTimeUpdate={onVideoTimeUpdate}
+            onPauseOrSeek={onVideoPauseOrSeek}
+            onEnded={onVideoEnded}
+            onRestartLesson={onRestartLesson}
+          />
+        )}
 
         {/* Active Lesson Info, Instructor Row & Notes / Resources Tabs (Image 2 style) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">

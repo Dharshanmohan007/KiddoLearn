@@ -1,20 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
   AlertCircle,
   BookOpen,
   Edit3,
-  Film,
   Lock,
   Plus,
   RefreshCw,
   Send,
   Trash2,
-  Upload,
 } from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
 import CreateCourseModal from "../../components/Instructor/CreateCourseModal";
+import LessonVideoUploader from "../../components/Instructor/LessonVideoUploader";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import CourseVideoModal from "../../components/common/CourseVideoModal";
 import CourseDetailsSidebarCard from "../../components/Admin/CourseDetailsSidebarCard";
@@ -24,27 +23,26 @@ import {
   buildCourseApiPayload,
   buildMediaPublicId,
   createChapterApi,
-  createVideoApi,
   deleteChapterApi,
   deleteInstructorCourseApi,
-  deleteVideoApi,
   fetchChapterByIdApi,
   fetchChaptersByCourseApi,
   fetchCourseById,
   fetchVideoByIdApi,
   fetchVideosByChapterApi,
+  formatDurationFromSeconds,
+  normalizeApiVideo,
   parseDurationToSeconds,
   updateChapterApi,
   updateInstructorCourseApi,
   updateVideoApi,
 } from "../../services/instructorApiService";
 import {
-  extractVideoMetadata,
   getApprovalStatus,
   getLessonVideoUrl,
   isCourseApproved,
-  registerSessionVideoUrl,
 } from "../../services/instructorCourseService";
+import { deleteInstructorVideo } from "../../services/lessonVideoService";
 
 const hydrateChaptersWithVideos = async (chapterList = []) => {
   const results = await Promise.all(
@@ -95,7 +93,8 @@ export const InstructorCourseDetails = () => {
   // Lesson / Video Add / Edit Modal
   const [lessonDialog, setLessonDialog] = useState(null);
   const [savingLesson, setSavingLesson] = useState(false);
-  const [readingVideo, setReadingVideo] = useState(false);
+  const [lessonUploading, setLessonUploading] = useState(false);
+  const lessonUploaderRef = useRef(null);
 
   const loadCourseAndChapters = async () => {
     if (!courseId) return;
@@ -154,12 +153,13 @@ export const InstructorCourseDetails = () => {
           duration: lesson.duration,
           videoUrl: getLessonVideoUrl(lesson) || lesson.videoUrl || "",
         }))
-        .filter((l) => Boolean(l.videoUrl))
+        .filter((l) => Boolean(l.videoUrl || l.id))
     );
     const introUrl = course.introVideo?.videoUrl || course.introVideo?.url;
     if (introUrl) {
       list.unshift({
         id: course.introVideo.id || "intro",
+        isIntro: true,
         title: `Intro: ${course.introVideo.name || course.title}`,
         duration: course.introVideo.duration || "Intro",
         videoUrl: introUrl,
@@ -169,12 +169,27 @@ export const InstructorCourseDetails = () => {
   }, [course, chapters]);
 
   // Edit Full Course (PATCH /courses/:courseId)
+  const mergeUpdatedCourse = (prev, updated) => {
+    if (!updated) return prev;
+    return {
+      ...updated,
+      chapters: prev?.chapters || updated.chapters || [],
+      enrolledCount: prev?.enrolledCount ?? updated.enrolledCount ?? 0,
+      lecturesCount: prev?.lecturesCount ?? updated.lecturesCount ?? 0,
+      totalDuration: prev?.totalDuration ?? updated.totalDuration ?? 0,
+      duration:
+        updated.duration && updated.duration !== "Self-paced"
+          ? updated.duration
+          : prev?.duration || updated.duration,
+    };
+  };
+
   const handleEditCourseSubmit = async (modalData) => {
     if (!course) return;
     const nextStatus = approved ? course.status : "published";
     const payload = buildCourseApiPayload(modalData, nextStatus);
     const updated = await updateInstructorCourseApi(course.id, payload, user);
-    setCourse(updated);
+    setCourse((prev) => mergeUpdatedCourse(prev, updated));
     toast.success(`Updated "${updated?.title || modalData.heading}"!`);
   };
 
@@ -182,7 +197,7 @@ export const InstructorCourseDetails = () => {
     if (!course) return;
     const payload = buildCourseApiPayload(modalData, "draft");
     const updated = await updateInstructorCourseApi(course.id, payload, user);
-    setCourse(updated);
+    setCourse((prev) => mergeUpdatedCourse(prev, updated));
     toast.info(`Saved draft updates to "${updated?.title || modalData.heading}".`);
   };
 
@@ -375,7 +390,6 @@ export const InstructorCourseDetails = () => {
       videoPublicId: "",
       resourceUrl: "",
       fileSize: "",
-      objectUrl: "",
     });
   };
 
@@ -390,12 +404,11 @@ export const InstructorCourseDetails = () => {
       title: lesson.title || lesson.heading || "",
       description: lesson.description || "",
       duration: lesson.duration || "",
-      videoName: lesson.videoName || "",
+      videoName: lesson.videoName || lesson.title || "",
       videoUrl: lesson.videoUrl || lesson.video?.url || "",
       videoPublicId: lesson.video?.publicId || "",
       resourceUrl: lesson.resources?.[0]?.url || "",
       fileSize: lesson.fileSize || "",
-      objectUrl: "",
     });
 
     try {
@@ -408,6 +421,7 @@ export const InstructorCourseDetails = () => {
                 title: latest.title || prev.title,
                 description: latest.description || prev.description,
                 duration: latest.duration || prev.duration,
+                videoName: latest.videoName || latest.title || prev.videoName,
                 videoUrl: latest.videoUrl || prev.videoUrl,
                 videoPublicId: latest.video?.publicId || prev.videoPublicId,
                 resourceUrl: latest.resources?.[0]?.url || prev.resourceUrl,
@@ -421,52 +435,108 @@ export const InstructorCourseDetails = () => {
     }
   };
 
-  const handleLessonVideoSelect = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setReadingVideo(true);
-    const meta = await extractVideoMetadata(file);
-    const derivedTitle = file.name
-      .replace(/\.[^/.]+$/, "")
-      .replace(/[-_]+/g, " ");
-    setLessonDialog((prev) => ({
-      ...prev,
-      title: prev.title || derivedTitle,
-      duration: meta.duration,
-      videoName: file.name,
-      fileSize: meta.fileSize,
-      objectUrl: meta.objectUrl,
-    }));
-    setReadingVideo(false);
-    toast.success(`Loaded "${file.name}" metadata (${meta.duration})`);
+  const validateLessonMetadata = () => {
+    if (!lessonDialog) return "Lesson dialog is closed.";
+    if (!lessonDialog.title.trim()) return "Lesson title is required.";
+    if (!lessonDialog.description.trim()) return "Lesson description is required.";
+    const durationSeconds = parseDurationToSeconds(lessonDialog.duration);
+    if (durationSeconds <= 0) {
+      return "Valid lesson duration is required (e.g. 07:00 or 420).";
+    }
+    return null;
+  };
+
+  const syncUploadedChapterVideos = async (targetChapterId, targetChapterIdx, fallbackVideo) => {
+    try {
+      const videos = await fetchVideosByChapterApi(targetChapterId);
+      setChapters((prev) =>
+        prev.map((ch, idx) =>
+          idx === targetChapterIdx ? { ...ch, lessons: videos } : ch
+        )
+      );
+    } catch {
+      if (fallbackVideo) {
+        const normalized = normalizeApiVideo(fallbackVideo, 0, targetChapterId);
+        setChapters((prev) =>
+          prev.map((ch, idx) => {
+            if (idx !== targetChapterIdx) return ch;
+            const existing = ch.lessons || [];
+            const exists = existing.some((l) => l.id === normalized.id);
+            return {
+              ...ch,
+              lessons: exists
+                ? existing.map((l) => (l.id === normalized.id ? normalized : l))
+                : [...existing, normalized],
+            };
+          })
+        );
+      }
+    }
+  };
+
+  const handleLessonUploadComplete = async (uploadResult) => {
+    if (!lessonDialog) return;
+    const saved = uploadResult?.video;
+    const savedId = saved?._id || saved?.id || lessonDialog.id;
+    await syncUploadedChapterVideos(lessonDialog.chapterId, lessonDialog.chapterIdx, saved);
+
+    setLessonDialog((prev) =>
+      prev
+        ? {
+            ...prev,
+            mode: savedId ? "edit" : prev.mode,
+            id: savedId || prev.id,
+            videoName: saved?.videoName || saved?.heading || prev.title,
+            videoUrl: saved?.video?.url || prev.videoUrl,
+          }
+        : prev
+    );
+  };
+
+  const handleLessonVideoDeleted = (deletedVideoId) => {
+    if (!lessonDialog) return;
+    setChapters((prev) =>
+      prev.map((ch, idx) => {
+        if (idx !== lessonDialog.chapterIdx) return ch;
+        const nextLessons = (ch.lessons || [])
+          .filter((l) => l.id !== deletedVideoId)
+          .map((l, lIdx) => ({
+            ...l,
+            number: String(lIdx + 1).padStart(2, "0"),
+          }));
+        return { ...ch, lessons: nextLessons };
+      })
+    );
+    setLessonDialog((prev) =>
+      prev
+        ? {
+            ...prev,
+            mode: "add",
+            id: "",
+            videoName: "",
+            videoUrl: "",
+            videoPublicId: "",
+            fileSize: "",
+          }
+        : prev
+    );
   };
 
   const handleSaveLesson = async (e) => {
     e.preventDefault();
-    if (!lessonDialog) return;
+    if (!lessonDialog || savingLesson || lessonUploading || lessonUploaderRef.current?.isBusy()) {
+      return;
+    }
+
+    const validationError = validateLessonMetadata();
+    if (validationError) {
+      toast.error(validationError);
+      return;
+    }
 
     const cleanTitle = lessonDialog.title.trim();
     const cleanDescription = lessonDialog.description.trim();
-    const cleanVideoUrl = lessonDialog.videoUrl.trim();
     const durationSeconds = parseDurationToSeconds(lessonDialog.duration);
-
-    if (!cleanTitle) {
-      toast.error("Lesson title is required.");
-      return;
-    }
-    if (!cleanDescription) {
-      toast.error("Lesson description is required.");
-      return;
-    }
-    if (!cleanVideoUrl) {
-      toast.error("Referral link (video URL) is required.");
-      return;
-    }
-    if (durationSeconds <= 0) {
-      toast.error("Valid lesson duration is required (e.g. 07:00 or 420).");
-      return;
-    }
-
     const cleanResourceUrl = String(lessonDialog.resourceUrl || "").trim();
     const resources = cleanResourceUrl
       ? [
@@ -477,48 +547,40 @@ export const InstructorCourseDetails = () => {
         ]
       : [];
 
-    const videoPayload = {
-      url: cleanVideoUrl,
-      publicId:
-        lessonDialog.videoPublicId ||
-        buildMediaPublicId(cleanVideoUrl, "videos/vid"),
-    };
-
     setSavingLesson(true);
     try {
-      if (lessonDialog.mode === "add") {
-        const created = await createVideoApi({
-          lesson: lessonDialog.chapterId,
+      if (lessonUploaderRef.current?.hasPendingFile()) {
+        const result = await lessonUploaderRef.current.startUpload({
           heading: cleanTitle,
           description: cleanDescription,
-          video: videoPayload,
-          resources,
           duration: durationSeconds,
           order: lessonDialog.order,
         });
-        if (lessonDialog.objectUrl) {
-          registerSessionVideoUrl(created.id, lessonDialog.objectUrl);
+        if (!result) return;
+
+        const savedId = result?.video?._id || result?.video?.id;
+        if (cleanResourceUrl && savedId) {
+          await updateVideoApi(savedId, { resources });
         }
-        setChapters((prev) =>
-          prev.map((ch, idx) =>
-            idx === lessonDialog.chapterIdx
-              ? { ...ch, lessons: [...(ch.lessons || []), created] }
-              : ch
-          )
+        await syncUploadedChapterVideos(
+          lessonDialog.chapterId,
+          lessonDialog.chapterIdx,
+          result?.video
         );
-        toast.success(`Added lesson "${created.title}"!`);
-      } else {
-        const updated = await updateVideoApi(lessonDialog.id, {
+        setLessonDialog(null);
+        return;
+      }
+
+      if (lessonDialog.mode === "edit" && lessonDialog.id) {
+        const patchPayload = {
           heading: cleanTitle,
           description: cleanDescription,
-          video: videoPayload,
           resources,
           duration: durationSeconds,
           order: lessonDialog.order,
-        });
-        if (lessonDialog.objectUrl) {
-          registerSessionVideoUrl(updated.id, lessonDialog.objectUrl);
-        }
+        };
+
+        const updated = await updateVideoApi(lessonDialog.id, patchPayload);
         setChapters((prev) =>
           prev.map((ch, idx) =>
             idx === lessonDialog.chapterIdx
@@ -532,8 +594,11 @@ export const InstructorCourseDetails = () => {
           )
         );
         toast.success(`Updated lesson "${updated.title}"!`);
+        setLessonDialog(null);
+        return;
       }
-      setLessonDialog(null);
+
+      toast.error("Please select and upload an MP4, MOV, or WEBM video file.");
     } catch (err) {
       toast.error(err?.message || "Failed to save lesson.");
     } finally {
@@ -543,7 +608,7 @@ export const InstructorCourseDetails = () => {
 
   const handleDeleteLesson = async (chapter, chapterIdx, lesson) => {
     try {
-      await deleteVideoApi(lesson.id);
+      await deleteInstructorVideo(lesson.id);
       setChapters((prev) =>
         prev.map((ch, idx) => {
           if (idx !== chapterIdx) return ch;
@@ -564,8 +629,8 @@ export const InstructorCourseDetails = () => {
 
   const handleOpenPreview = (lesson = null) => {
     const target = lesson || previewLessons[0];
-    if (!target || !target.videoUrl) {
-      toast.info("Add a hosted intro or lesson video URL first to preview.");
+    if (!target || (!target.videoUrl && !target.id)) {
+      toast.info("Upload a lesson or intro video first to preview.");
       return;
     }
     setActiveLesson(target);
@@ -940,51 +1005,47 @@ export const InstructorCourseDetails = () => {
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">
-                Lesson Video Metadata
-              </label>
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3.5 text-center">
-                <Film className="mx-auto h-5 w-5 text-[#f0440a]" />
-                <p className="mt-1 text-xs font-bold text-slate-800">
-                  {readingVideo
-                    ? "Reading video duration..."
-                    : lessonDialog.videoName ||
-                      "Optional: pick video file to read title & duration"}
-                </p>
-                <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-slate-900 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#f0440a]">
-                  <Upload className="h-3.5 w-3.5" />
-                  Browse Video
-                  <input
-                    type="file"
-                    accept="video/*"
-                    onChange={handleLessonVideoSelect}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-            </div>
+            <LessonVideoUploader
+              key={`${lessonDialog.mode}-${lessonDialog.id || lessonDialog.chapterId}`}
+              uploaderRef={lessonUploaderRef}
+              lessonId={lessonDialog.chapterId}
+              existingVideo={
+                lessonDialog.id
+                  ? {
+                      id: lessonDialog.id,
+                      heading: lessonDialog.title,
+                      videoName: lessonDialog.videoName,
+                      fileSize: lessonDialog.fileSize,
+                    }
+                  : null
+              }
+              metadata={{
+                heading: lessonDialog.title.trim(),
+                description: lessonDialog.description.trim(),
+                duration: parseDurationToSeconds(lessonDialog.duration),
+                order: lessonDialog.order,
+              }}
+              onValidateMetadata={validateLessonMetadata}
+              onDurationDetected={(seconds) => {
+                if (seconds > 0) {
+                  setLessonDialog((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          duration:
+                            prev.duration || formatDurationFromSeconds(seconds),
+                        }
+                      : prev
+                  );
+                }
+              }}
+              onUploadingChange={setLessonUploading}
+              onUploadComplete={handleLessonUploadComplete}
+              onDeleteComplete={handleLessonVideoDeleted}
+              disabled={savingLesson}
+            />
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Referral Link *
-                </label>
-                <input
-                  type="url"
-                  required
-                  value={lessonDialog.videoUrl}
-                  onChange={(e) =>
-                    setLessonDialog((prev) => ({
-                      ...prev,
-                      videoUrl: e.target.value,
-                    }))
-                  }
-                  placeholder="https://res.cloudinary.com/.../video.mp4"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#f0440a]"
-                />
-              </div>
-
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-700">
                   Duration *
@@ -1000,6 +1061,24 @@ export const InstructorCourseDetails = () => {
                     }))
                   }
                   placeholder="e.g. 07:00 or 420"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#f0440a]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Lesson Order
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={lessonDialog.order}
+                  onChange={(e) =>
+                    setLessonDialog((prev) => ({
+                      ...prev,
+                      order: Number(e.target.value) || 1,
+                    }))
+                  }
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-[#f0440a]"
                 />
               </div>
@@ -1026,21 +1105,21 @@ export const InstructorCourseDetails = () => {
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                disabled={savingLesson}
+                disabled={savingLesson || lessonUploading}
                 onClick={() => setLessonDialog(null)}
-                className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                className="cursor-pointer rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={savingLesson}
-                className="cursor-pointer rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#cf3607] disabled:opacity-60"
+                disabled={savingLesson || lessonUploading}
+                className="cursor-pointer rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#cf3607] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {savingLesson
-                  ? "Saving..."
+                {savingLesson || lessonUploading
+                  ? "Uploading & Saving..."
                   : lessonDialog.mode === "add"
-                    ? "Add Lesson"
+                    ? "Upload & Add Lesson"
                     : "Save Lesson"}
               </button>
             </div>

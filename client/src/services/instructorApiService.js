@@ -1,8 +1,14 @@
 import { TOKEN_STORAGE_KEY } from "../context/AuthContext";
-import { getLessonVideoUrl } from "./instructorCourseService";
+import { formatFileSize, getLessonVideoUrl } from "./instructorCourseService";
+import { BACKEND_ORIGIN, resolvePlaybackUrl } from "./lessonVideoService";
 
-const API_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
+const RAW_API_URL = (
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api"
+).replace(/\/+$/, "");
+
+const API_URL = RAW_API_URL.endsWith("/api")
+  ? RAW_API_URL
+  : `${RAW_API_URL}/api`;
 
 export class InstructorApiError extends Error {
   constructor(message, status = 0, data = null) {
@@ -218,8 +224,15 @@ export const normalizeApiVideo = (raw, index = 0, fallbackChapterId = "") => {
     description: raw.description || "",
     video: raw.video || (videoUrl ? { url: videoUrl, publicId: "" } : null),
     videoUrl,
-    videoName: raw.video?.publicId || raw.videoName || videoUrl || "",
-    fileSize: raw.fileSize || "",
+    videoName:
+      raw.video?.originalName ||
+      raw.video?.publicId ||
+      raw.videoName ||
+      videoUrl ||
+      "",
+    fileSize:
+      raw.fileSize ||
+      (Number(raw.video?.size) > 0 ? formatFileSize(raw.video.size) : ""),
     resources: Array.isArray(raw.resources) ? raw.resources : [],
     durationSeconds,
     duration: formatDurationFromSeconds(durationSeconds),
@@ -288,25 +301,40 @@ export const normalizeApiCourse = (raw, user = null) => {
         `${raw.instructor?.profile?.firstName || ""} ${raw.instructor?.profile?.lastName || ""}`.trim()) ||
     fallbackName;
 
-  const thumbnailUrl =
+  const rawThumbnailUrl =
     raw.thumbnail?.url ||
     (typeof raw.thumbnail === "string" ? raw.thumbnail : "") ||
     raw.image ||
     "";
+  const thumbnailUrl = resolvePlaybackUrl(rawThumbnailUrl, raw.thumbnail?.provider);
+
+  const rawIntroUrl =
+    raw.introVideo && typeof raw.introVideo === "object"
+      ? raw.introVideo.url || raw.introVideo.videoUrl || ""
+      : typeof raw.introVideo === "string"
+        ? raw.introVideo
+        : "";
+  const resolvedIntroUrl = resolvePlaybackUrl(
+    rawIntroUrl,
+    typeof raw.introVideo === "object" ? raw.introVideo?.provider : undefined
+  );
 
   const introVideoObj =
     raw.introVideo && typeof raw.introVideo === "object"
       ? {
           ...raw.introVideo,
-          videoUrl: raw.introVideo.url || raw.introVideo.videoUrl || "",
+          url: resolvedIntroUrl,
+          videoUrl: resolvedIntroUrl,
           name:
             raw.introVideo.name ||
+            raw.introVideo.originalName ||
+            raw.introVideo.title ||
             raw.introVideo.publicId ||
-            raw.introVideo.url ||
+            resolvedIntroUrl ||
             "",
         }
-      : typeof raw.introVideo === "string" && raw.introVideo
-        ? { url: raw.introVideo, videoUrl: raw.introVideo, name: raw.introVideo }
+      : resolvedIntroUrl
+        ? { url: resolvedIntroUrl, videoUrl: resolvedIntroUrl, name: resolvedIntroUrl }
         : null;
 
   const rawChapters = Array.isArray(raw.lessons)
@@ -323,6 +351,16 @@ export const normalizeApiCourse = (raw, user = null) => {
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 
   const fee = Number(raw.fee ?? raw.price ?? 0);
+  const normalizedResources = Array.isArray(raw.resources)
+    ? raw.resources.map((item) =>
+        item && typeof item === "object" && item.url
+          ? {
+              ...item,
+              url: resolvePlaybackUrl(item.url, item.provider),
+            }
+          : item
+      )
+    : [];
   const eduLevel = raw.eduLevel || raw.gradeLabel || raw.level || "";
   const eduCategory = raw.eduCategory || raw.board || "";
   const specialization = raw.specialization || raw.category || "";
@@ -345,7 +383,10 @@ export const normalizeApiCourse = (raw, user = null) => {
     languages: Array.isArray(raw.languages) ? raw.languages : [],
     thumbnail:
       raw.thumbnail && typeof raw.thumbnail === "object"
-        ? raw.thumbnail
+        ? {
+            ...raw.thumbnail,
+            url: thumbnailUrl,
+          }
         : thumbnailUrl
           ? { url: thumbnailUrl, publicId: buildMediaPublicId(thumbnailUrl, "courses/thumb") }
           : null,
@@ -365,7 +406,7 @@ export const normalizeApiCourse = (raw, user = null) => {
     prerequisites: Array.isArray(raw.prerequisites) ? raw.prerequisites : [],
     targetAudience,
     whoThisCourseIsFor: targetAudience,
-    resources: Array.isArray(raw.resources) ? raw.resources : [],
+    resources: normalizedResources,
     eduLevel,
     gradeLabel: eduLevel,
     level: eduLevel,
@@ -380,6 +421,7 @@ export const normalizeApiCourse = (raw, user = null) => {
     approvalStatus: raw.approvalStatus
       ? String(raw.approvalStatus).toLowerCase()
       : undefined,
+    price: fee,
     fee,
     originalFee: Number(raw.originalFee) || 0,
     rating: Number(raw.rating) || 0,
@@ -397,7 +439,24 @@ export const normalizeApiCourse = (raw, user = null) => {
   };
 };
 
-const isHostedUrl = (value = "") => /^https?:\/\//i.test(String(value).trim());
+const isValidMediaReference = (value = "") => {
+  const clean = String(value || "").trim();
+  return (
+    Boolean(clean) &&
+    !clean.startsWith("data:") &&
+    !clean.startsWith("blob:") &&
+    (/^https?:\/\//i.test(clean) || clean.startsWith("/uploads/"))
+  );
+};
+
+const toStoredMediaUrl = (value = "") => {
+  const clean = String(value || "").trim();
+  if (!clean) return "";
+  if (BACKEND_ORIGIN && clean.startsWith(`${BACKEND_ORIGIN}/uploads/`)) {
+    return clean.slice(BACKEND_ORIGIN.length);
+  }
+  return clean;
+};
 
 const appendStringListField = (fd, key, list) => {
   const clean = Array.isArray(list)
@@ -429,6 +488,14 @@ export const buildCourseApiPayload = (formData, status = "published") => {
   fd.append("eduCategory", String(formData.eduCategory || "").trim());
   fd.append("specialization", String(formData.specialization || "").trim());
   fd.append("skillLevel", String(formData.skillLevel || "All Levels").trim());
+
+  const rawPrice = formData.price ?? formData.fee ?? 0;
+  const numericPrice = Number(rawPrice);
+  fd.append(
+    "price",
+    String(Number.isFinite(numericPrice) && numericPrice >= 0 ? numericPrice : 0)
+  );
+
   fd.append("captions", String(Boolean(formData.captions)));
   fd.append("certification", String(Boolean(formData.certification)));
   fd.append("appSupport", String(Boolean(formData.appSupport)));
@@ -436,16 +503,19 @@ export const buildCourseApiPayload = (formData, status = "published") => {
 
   if (typeof File !== "undefined" && formData.thumbnail instanceof File) {
     fd.append("thumbnail", formData.thumbnail);
+  } else if (formData.removeThumbnail) {
+    fd.append("thumbnail", JSON.stringify({ url: "", publicId: "" }));
   } else {
     const thumbUrl = String(formData.thumbnailUrl || "").trim();
-    if (isHostedUrl(thumbUrl)) {
+    if (isValidMediaReference(thumbUrl)) {
+      const storedThumbUrl = toStoredMediaUrl(thumbUrl);
       fd.append(
         "thumbnail",
         JSON.stringify({
-          url: thumbUrl,
+          url: storedThumbUrl,
           publicId:
             formData.thumbnailPublicId ||
-            buildMediaPublicId(thumbUrl, "courses/thumb"),
+            buildMediaPublicId(storedThumbUrl, "courses/thumb"),
         })
       );
     }
@@ -453,19 +523,22 @@ export const buildCourseApiPayload = (formData, status = "published") => {
 
   if (typeof File !== "undefined" && formData.introVideo instanceof File) {
     fd.append("introVideo", formData.introVideo);
+  } else if (formData.removeIntroVideo) {
+    fd.append("introVideo", JSON.stringify({ url: "", publicId: "" }));
   } else {
     const introUrl = String(
       formData.introVideoUrl || formData.introVideo?.url || ""
     ).trim();
-    if (isHostedUrl(introUrl)) {
+    if (isValidMediaReference(introUrl)) {
+      const storedIntroUrl = toStoredMediaUrl(introUrl);
       fd.append(
         "introVideo",
         JSON.stringify({
-          url: introUrl,
+          url: storedIntroUrl,
           publicId:
             formData.introVideoPublicId ||
             formData.introVideo?.publicId ||
-            buildMediaPublicId(introUrl, "courses/intro"),
+            buildMediaPublicId(storedIntroUrl, "courses/intro"),
         })
       );
     }
@@ -485,28 +558,42 @@ export const buildCourseApiPayload = (formData, status = "published") => {
     }
     const url = String(item?.url || "").trim();
     if (url && !url.startsWith("data:") && !url.startsWith("blob:")) {
+      const storedUrl = toStoredMediaUrl(url);
       resourceLinks.push({
-        url,
-        publicId: item.publicId || buildMediaPublicId(url, "courses/res"),
+        ...item,
+        url: storedUrl,
+        publicId: item.publicId || buildMediaPublicId(storedUrl, "courses/res"),
       });
     }
   });
 
-  const extraUrls = [
-    ...(formData.resources?.youtubeLinks || []),
-    ...(formData.resources?.webLinks || []),
-  ];
-  extraUrls.forEach((rawUrl) => {
+  (formData.resources?.youtubeLinks || []).forEach((rawUrl, idx) => {
     const url = String(rawUrl || "").trim();
     if (url) {
       resourceLinks.push({
         url,
+        title: `YouTube Resource ${idx + 1}`,
+        type: "LINK",
+        meta: "YouTube Link",
         publicId: buildMediaPublicId(url, "courses/res"),
       });
     }
   });
 
-  if (resourceLinks.length > 0) {
+  (formData.resources?.webLinks || []).forEach((rawUrl, idx) => {
+    const url = String(rawUrl || "").trim();
+    if (url) {
+      resourceLinks.push({
+        url,
+        title: `Web Reference ${idx + 1}`,
+        type: "LINK",
+        meta: "External Link",
+        publicId: buildMediaPublicId(url, "courses/res"),
+      });
+    }
+  });
+
+  if (resourceLinks.length > 0 || Boolean(formData.id)) {
     fd.append("resources", JSON.stringify(resourceLinks));
   }
 

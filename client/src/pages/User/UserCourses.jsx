@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { BookOpen, Sparkles } from "lucide-react";
@@ -14,6 +14,11 @@ import {
   toggleSavedCourseId,
 } from "../../services/learningService";
 import {
+  fetchPublishedCoursesApi,
+  isMongoObjectId,
+  toggleSaveCourseApi,
+} from "../../services/studentApiService";
+import {
   DEFAULT_COURSE_FILTERS,
   filterAndSortCourses,
   hasActiveCourseFilters,
@@ -26,6 +31,26 @@ export const UserCourses = () => {
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const [filters, setFilters] = useState(DEFAULT_COURSE_FILTERS);
   const [savedIds, setSavedIds] = useState(getSavedCourseIds);
+  const [apiCourses, setApiCourses] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchPublishedCoursesApi(user)
+      .then((list) => {
+        if (!active) return;
+        setApiCourses(list);
+        const remoteSavedIds = list.filter((c) => c.isSaved).map((c) => c.id);
+        if (remoteSavedIds.length > 0) {
+          setSavedIds((prev) => Array.from(new Set([...prev, ...remoteSavedIds])));
+        }
+      })
+      .catch(() => {
+        if (active) setApiCourses([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   const showSavedOnly = searchParams.get("saved") === "true";
   const firstName = user?.profile?.firstName || "Learner";
@@ -35,7 +60,25 @@ export const UserCourses = () => {
     [user]
   );
 
-  const handleToggleSave = (course) => {
+  const handleToggleSave = async (course) => {
+    const wasSaved = savedIds.includes(course.id);
+    if (isMongoObjectId(course.id)) {
+      try {
+        await toggleSaveCourseApi(course.id, !wasSaved);
+        setSavedIds((prev) =>
+          wasSaved ? prev.filter((id) => id !== course.id) : [...prev, course.id]
+        );
+        toast.success(
+          !wasSaved
+            ? `Saved "${course.title}"`
+            : `Removed "${course.title}" from saved courses`
+        );
+      } catch (err) {
+        toast.error(err?.message || "Failed to update saved courses.");
+      }
+      return;
+    }
+
     const { next, isSaved } = toggleSavedCourseId(course.id);
     setSavedIds(next);
     toast.success(
@@ -51,10 +94,16 @@ export const UserCourses = () => {
     });
   };
 
+  const mergedCourses = useMemo(() => {
+    if (!apiCourses.length) return COURSES;
+    const apiIds = new Set(apiCourses.map((c) => c.id));
+    return [...apiCourses, ...COURSES.filter((c) => !apiIds.has(c.id))];
+  }, [apiCourses]);
+
   const baseCoursesPool = useMemo(() => {
-    if (!showSavedOnly) return COURSES;
-    return COURSES.filter((course) => savedIds.includes(course.id));
-  }, [showSavedOnly, savedIds]);
+    if (!showSavedOnly) return mergedCourses;
+    return mergedCourses.filter((course) => savedIds.includes(course.id));
+  }, [mergedCourses, showSavedOnly, savedIds]);
 
   const filteredCourses = useMemo(
     () =>

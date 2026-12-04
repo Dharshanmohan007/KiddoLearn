@@ -640,7 +640,12 @@ export const createCourseFromModal = async (
       gradeLabel: level,
       category: existing?.category || inferCategory(title, user),
       duration: introVideoMeta?.duration || existing?.duration || "Self-paced",
-      fee: existing?.fee ?? 699,
+      fee:
+        modalData.price !== undefined && modalData.price !== ""
+          ? Math.max(0, Number(modalData.price) || 0)
+          : (modalData.fee !== undefined && modalData.fee !== ""
+              ? Math.max(0, Number(modalData.fee) || 0)
+              : (existing?.fee ?? 699)),
       originalFee: existing?.originalFee ?? 1299,
       image,
       introVideo: introVideoMeta,

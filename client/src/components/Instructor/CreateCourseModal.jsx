@@ -92,8 +92,8 @@ const STEPS = [
   },
   {
     number: 3,
-    title: "Resources & Level",
-    subtitle: "Attach files, helpful links, and choose the academic level.",
+    title: "Resources, Pricing & Level",
+    subtitle: "Attach files, set course price, and choose the academic level.",
   },
 ];
 
@@ -102,6 +102,84 @@ const toInputList = (arr) =>
 
 const getFilledCount = (list) =>
   list.filter((item) => String(item || "").trim() !== "").length;
+
+const isYoutubeResourceUrl = (url = "") =>
+  /^(https?:\/\/)?(www\.)?(youtube\.com|youtu\.be)\//i.test(String(url).trim());
+
+const isFileResourceItem = (item) => {
+  if (!item || typeof item !== "object") return false;
+  const url = String(item.url || "").trim();
+  const type = String(item.type || "").toUpperCase();
+  return (
+    item.provider === "local" ||
+    type === "PDF" ||
+    type === "FILE" ||
+    Boolean(item.originalName) ||
+    /\/(uploads|raw\/upload)\//i.test(url) ||
+    /\.(pdf|doc|docx|ppt|pptx|xls|xlsx|zip|rar|txt|csv|png|jpg|jpeg|webp|gif)(\?|$)/i.test(
+      url
+    )
+  );
+};
+
+const partitionInitialResources = (rawResources, formatSize) => {
+  if (rawResources && typeof rawResources === "object" && !Array.isArray(rawResources)) {
+    return {
+      files: Array.isArray(rawResources.files) ? rawResources.files : [],
+      youtubeLinks: toInputList(rawResources.youtubeLinks),
+      webLinks: toInputList(rawResources.webLinks),
+    };
+  }
+
+  if (Array.isArray(rawResources) && rawResources.length > 0) {
+    const files = [];
+    const youtube = [];
+    const web = [];
+
+    rawResources.forEach((item, idx) => {
+      if (!item || typeof item !== "object") return;
+      const url = String(item.url || "").trim();
+      if (!url) return;
+
+      if (isYoutubeResourceUrl(url)) {
+        youtube.push(url);
+        return;
+      }
+
+      if (isFileResourceItem(item)) {
+        const fallbackName =
+          item.originalName ||
+          item.title ||
+          item.name ||
+          url.split("/").pop()?.split("?")[0] ||
+          `Resource File ${idx + 1}`;
+        files.push({
+          ...item,
+          name: fallbackName,
+          sizeLabel:
+            item.meta ||
+            item.sizeLabel ||
+            (Number(item.size) > 0 ? formatSize(item.size) : "Attached file"),
+        });
+        return;
+      }
+
+      web.push(url);
+    });
+
+    return {
+      files,
+      youtubeLinks: toInputList(youtube),
+      webLinks: toInputList(web),
+    };
+  }
+
+  return {
+    files: [],
+    youtubeLinks: [""],
+    webLinks: [""],
+  };
+};
 
 function StepperDynamicList({
   sectionLabel,
@@ -255,25 +333,25 @@ function CreateCourseModalDialog({
     )
   );
 
-  // Step 3 fields — Resources, Classification & Features
-  const [resourceFiles, setResourceFiles] = useState(() =>
-    Array.isArray(initialCourse?.resources?.files)
-      ? initialCourse.resources.files
-      : []
+  // Step 3 fields — Resources, Pricing, Classification & Features
+  const [initialPartitionedResources] = useState(() =>
+    partitionInitialResources(initialCourse?.resources, formatFileSize)
   );
-  const [youtubeLinks, setYoutubeLinks] = useState(() =>
-    toInputList(initialCourse?.resources?.youtubeLinks)
+  const [resourceFiles, setResourceFiles] = useState(
+    () => initialPartitionedResources.files
   );
-  const [webLinks, setWebLinks] = useState(() => {
-    if (Array.isArray(initialCourse?.resources?.webLinks)) {
-      return toInputList(initialCourse.resources.webLinks);
-    }
-    if (Array.isArray(initialCourse?.resources)) {
-      return toInputList(
-        initialCourse.resources.map((r) => r?.url).filter(Boolean)
-      );
-    }
-    return [""];
+  const [youtubeLinks, setYoutubeLinks] = useState(
+    () => initialPartitionedResources.youtubeLinks
+  );
+  const [webLinks, setWebLinks] = useState(
+    () => initialPartitionedResources.webLinks
+  );
+
+  const [price, setPrice] = useState(() => {
+    const raw = initialCourse?.price ?? initialCourse?.fee;
+    if (raw === undefined || raw === null || raw === "") return "";
+    if (typeof raw === "number") return Number.isFinite(raw) ? String(raw) : "";
+    return String(raw).replace(/[^0-9.]/g, "");
   });
 
   const initialEduLevel =
@@ -334,12 +412,16 @@ function CreateCourseModalDialog({
 
   const handleThumbnailChange = async (event) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Thumbnail image must be 10 MB or smaller.");
+      return;
+    }
     setThumbnail(file);
     setThumbnailUrl("");
     const preview = await readImageFilePreview(file);
     setThumbnailPreview(preview || URL.createObjectURL(file));
-    event.target.value = "";
   };
 
   const handleThumbnailUrlChange = (value) => {
@@ -356,14 +438,18 @@ function CreateCourseModalDialog({
 
   const handleVideoChange = (event) => {
     const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
+    if (file.size > 50 * 1024 * 1024) {
+      toast.error("Introduction video must be 50 MB or smaller.");
+      return;
+    }
     setIntroVideo(file);
     setIntroVideoUrl("");
     setIntroVideoMeta({
       name: file.name,
       size: file.size,
     });
-    event.target.value = "";
   };
 
   const handleVideoRemove = () => {
@@ -374,8 +460,19 @@ function CreateCourseModalDialog({
 
   const handleResourceFilesChange = (event) => {
     const files = Array.from(event.target.files || []);
-    setResourceFiles((prev) => [...prev, ...files]);
     event.target.value = "";
+    const maxBytes = 25 * 1024 * 1024;
+    const validFiles = [];
+    files.forEach((file) => {
+      if (file.size > maxBytes) {
+        toast.error(`"${file.name}" exceeds the 25 MB resource file limit.`);
+      } else {
+        validFiles.push(file);
+      }
+    });
+    if (validFiles.length > 0) {
+      setResourceFiles((prev) => [...prev, ...validFiles]);
+    }
   };
 
   const handleResourceFileRemove = (index) => {
@@ -407,6 +504,11 @@ function CreateCourseModalDialog({
     Boolean(thumbnailPreview) ||
     thumbnailUrl.trim() !== "";
 
+  const rawPriceStr = String(price ?? "").trim();
+  const parsedPriceValue = Number(rawPriceStr);
+  const hasValidPrice =
+    rawPriceStr !== "" && !Number.isNaN(parsedPriceValue) && parsedPriceValue >= 0;
+
   const completedFields = [
     heading.trim() !== "",
     subHeading.trim() !== "",
@@ -421,49 +523,71 @@ function CreateCourseModalDialog({
     resourceFiles.length > 0 ||
       getFilledCount(youtubeLinks) > 0 ||
       getFilledCount(webLinks) > 0,
+    hasValidPrice,
     eduLevel !== "",
   ].filter(Boolean).length;
 
-  const progressPercent = Math.round((completedFields / 12) * 100);
+  const progressPercent = Math.round((completedFields / 13) * 100);
 
-  const getCourseData = () => ({
-    id: initialCourse?.id || initialCourse?._id || "",
-    heading: heading.trim(),
-    subHeading: subHeading.trim(),
-    description: subHeading.trim(),
-    authors: authors.map((item) => item.trim()).filter(Boolean),
-    languages,
-    thumbnail,
-    thumbnailPreview,
-    thumbnailUrl: thumbnail instanceof File ? "" : thumbnailUrl.trim(),
-    thumbnailPublicId: initialCourse?.thumbnail?.publicId || "",
-    introVideo: introVideo || introVideoMeta,
-    introVideoUrl: introVideo instanceof File ? "" : introVideoUrl.trim(),
-    introVideoPublicId: initialCourse?.introVideo?.publicId || "",
-    whatYouWillLearn: learnItems.map((item) => item.trim()).filter(Boolean),
-    courseIncludes: includesItems.map((item) => item.trim()).filter(Boolean),
-    prerequisites: prerequisites.map((item) => item.trim()).filter(Boolean),
-    whoThisCourseIsFor: audienceItems.map((item) => item.trim()).filter(Boolean),
-    targetAudience: audienceItems.map((item) => item.trim()).filter(Boolean),
-    resources: {
-      files: resourceFiles,
-      youtubeLinks: youtubeLinks.map((item) => item.trim()).filter(Boolean),
-      webLinks: webLinks.map((item) => item.trim()).filter(Boolean),
-    },
-    eduLevel,
-    level: eduLevel,
-    eduCategory,
-    specialization,
-    skillLevel,
-    captions,
-    certification,
-    appSupport,
-  });
+  const getCourseData = () => {
+    const resolvedPrice = hasValidPrice ? parsedPriceValue : 0;
+    return {
+      id: initialCourse?.id || initialCourse?._id || "",
+      heading: heading.trim(),
+      subHeading: subHeading.trim(),
+      description: subHeading.trim(),
+      authors: authors.map((item) => item.trim()).filter(Boolean),
+      languages,
+      thumbnail,
+      thumbnailPreview,
+      thumbnailUrl: thumbnail instanceof File ? "" : thumbnailUrl.trim(),
+      thumbnailPublicId: initialCourse?.thumbnail?.publicId || "",
+      removeThumbnail:
+        !hasThumbnail &&
+        Boolean(initialCourse?.thumbnail?.url || initialCourse?.image),
+      introVideo: introVideo || introVideoMeta,
+      introVideoUrl: introVideo instanceof File ? "" : introVideoUrl.trim(),
+      introVideoPublicId: initialCourse?.introVideo?.publicId || "",
+      removeIntroVideo:
+        !hasIntroVideo &&
+        Boolean(
+          initialCourse?.introVideo?.url || initialCourse?.introVideo?.videoUrl
+        ),
+      whatYouWillLearn: learnItems.map((item) => item.trim()).filter(Boolean),
+      courseIncludes: includesItems.map((item) => item.trim()).filter(Boolean),
+      prerequisites: prerequisites.map((item) => item.trim()).filter(Boolean),
+      whoThisCourseIsFor: audienceItems.map((item) => item.trim()).filter(Boolean),
+      targetAudience: audienceItems.map((item) => item.trim()).filter(Boolean),
+      resources: {
+        files: resourceFiles,
+        youtubeLinks: youtubeLinks.map((item) => item.trim()).filter(Boolean),
+        webLinks: webLinks.map((item) => item.trim()).filter(Boolean),
+      },
+      price: resolvedPrice,
+      fee: resolvedPrice,
+      eduLevel,
+      level: eduLevel,
+      eduCategory,
+      specialization,
+      skillLevel,
+      captions,
+      certification,
+      appSupport,
+    };
+  };
 
   const handleSaveDraftClick = async () => {
     if (!heading.trim()) {
       toast.error("Please enter at least a Course Heading before saving a draft.");
       setCurrentStep(1);
+      return;
+    }
+    if (
+      rawPriceStr !== "" &&
+      (Number.isNaN(parsedPriceValue) || parsedPriceValue < 0)
+    ) {
+      toast.error("Course Price cannot be negative.");
+      setCurrentStep(3);
       return;
     }
     if (!onSaveDraft) {
@@ -508,6 +632,11 @@ function CreateCourseModalDialog({
     if (languages.length === 0) {
       toast.error("Please select at least one Course Language.");
       setCurrentStep(1);
+      return;
+    }
+    if (!hasValidPrice) {
+      toast.error("Please enter a valid Course Price (enter 0 for free).");
+      setCurrentStep(3);
       return;
     }
     if (!eduLevel) {
@@ -874,7 +1003,7 @@ function CreateCourseModalDialog({
                   <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
                     <div className="mb-3 flex items-center gap-2 text-xs font-medium text-slate-600">
                       <Video size={15} className="shrink-0 text-[#f0440a]" />
-                      <span className="truncate">MP4 or MOV · Max 500 MB</span>
+                      <span className="truncate">MP4, MOV or WEBM · Max 50 MB</span>
                     </div>
 
                     <input
@@ -1020,6 +1149,7 @@ function CreateCourseModalDialog({
                     <input
                       type="file"
                       multiple
+                      accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip,.rar,.txt,.csv,.png,.jpg,.jpeg,.webp"
                       ref={resourceInputRef}
                       onChange={handleResourceFilesChange}
                       className="hidden"
@@ -1182,7 +1312,60 @@ function CreateCourseModalDialog({
                 </div>
               </div>
 
-              {/* 12. Course Classification & Settings */}
+              {/* 12. Course Pricing */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Course Pricing
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                      hasValidPrice
+                        ? parsedPriceValue === 0
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-indigo-50 text-[#f0440a]"
+                        : "bg-slate-100 text-slate-500"
+                    }`}
+                  >
+                    {hasValidPrice
+                      ? parsedPriceValue === 0
+                        ? "Free Course"
+                        : `₹${parsedPriceValue.toLocaleString("en-IN")}`
+                      : "Required"}
+                  </span>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                  <label
+                    htmlFor="course-price-input"
+                    className="mb-1.5 block text-xs font-medium text-slate-600"
+                  >
+                    Course Price (₹) <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-500">
+                      ₹
+                    </span>
+                    <input
+                      id="course-price-input"
+                      name="price"
+                      type="number"
+                      min={0}
+                      step="1"
+                      required
+                      value={price}
+                      onChange={(event) => setPrice(event.target.value)}
+                      placeholder="e.g. 499 (enter 0 for free)"
+                      className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-8 pr-4 text-sm font-semibold text-slate-900 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15"
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] text-slate-500">
+                    Set 0 to offer this course for free, or enter the full-course enrollment price.
+                  </p>
+                </div>
+              </div>
+
+              {/* 13. Course Classification & Settings */}
               <div className="space-y-2.5">
                 <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
                   Course Classification &amp; Features

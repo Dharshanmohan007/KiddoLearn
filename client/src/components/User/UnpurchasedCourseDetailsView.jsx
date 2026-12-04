@@ -17,8 +17,10 @@ import {
   Users,
 } from "lucide-react";
 import CustomCourseVideoPlayer from "./CustomCourseVideoPlayer";
+import LessonVideoPlayer from "./LessonVideoPlayer";
 import CourseCurriculumSection from "../Admin/CourseCurriculumSection";
 import { normalizeCourseForDetails } from "../../utils/courseDetailsHelpers";
+import { isPrivateLessonVideo } from "../../services/lessonVideoService";
 
 const SECTION_TABS = [
   { id: "overview", label: "Overview" },
@@ -205,21 +207,35 @@ export default function UnpurchasedCourseDetailsView({
       <div className="min-w-0 space-y-5 lg:col-span-7">
         {/* 1. Hero Video / Preview Player Banner */}
         {isHeroPlaying && activeLesson && isActiveLessonUnlocked ? (
-          <CustomCourseVideoPlayer
-            course={course}
-            courseId={course.id}
-            lesson={activeLesson}
-            videoUrl={activeVideoUrl}
-            poster={normalized.image}
-            videoRef={videoRef}
-            savedStoppedSeconds={activeStoppedSeconds}
-            lastWatchedWhen={activeStoppedWhen}
-            onLoadedMetadata={onVideoLoadedMetadata}
-            onTimeUpdate={onVideoTimeUpdate}
-            onPauseOrSeek={onVideoPauseOrSeek}
-            onEnded={onVideoEnded}
-            onRestartLesson={onRestartLesson}
-          />
+          isPrivateLessonVideo(activeLesson, course) ? (
+            <LessonVideoPlayer
+              videoId={activeLesson.id || activeLesson._id}
+              title={activeLesson.title}
+              poster={normalized.image}
+              videoRef={videoRef}
+              savedStoppedSeconds={activeStoppedSeconds}
+              onLoadedMetadata={onVideoLoadedMetadata}
+              onTimeUpdate={onVideoTimeUpdate}
+              onPauseOrSeek={onVideoPauseOrSeek}
+              onEnded={onVideoEnded}
+            />
+          ) : (
+            <CustomCourseVideoPlayer
+              course={course}
+              courseId={course.id}
+              lesson={activeLesson}
+              videoUrl={activeVideoUrl}
+              poster={normalized.image}
+              videoRef={videoRef}
+              savedStoppedSeconds={activeStoppedSeconds}
+              lastWatchedWhen={activeStoppedWhen}
+              onLoadedMetadata={onVideoLoadedMetadata}
+              onTimeUpdate={onVideoTimeUpdate}
+              onPauseOrSeek={onVideoPauseOrSeek}
+              onEnded={onVideoEnded}
+              onRestartLesson={onRestartLesson}
+            />
+          )
         ) : (
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-[#0a0605] text-white shadow-sm">
             <div className="relative aspect-video w-full overflow-hidden">
