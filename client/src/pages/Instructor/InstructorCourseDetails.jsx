@@ -5,6 +5,7 @@ import {
   AlertCircle,
   BookOpen,
   Edit3,
+  HelpCircle,
   Lock,
   Plus,
   RefreshCw,
@@ -19,6 +20,7 @@ import CourseVideoModal from "../../components/common/CourseVideoModal";
 import CourseDetailsSidebarCard from "../../components/Admin/CourseDetailsSidebarCard";
 import CourseCurriculumSection from "../../components/Admin/CourseCurriculumSection";
 import { useAuth } from "../../context/AuthContext";
+import { fetchInstructorCourseQuizzes } from "../../services/quizService";
 import {
   buildCourseApiPayload,
   buildMediaPublicId,
@@ -139,6 +141,42 @@ export const InstructorCourseDetails = () => {
       active = false;
     };
   }, [courseId, user]);
+
+  const [courseQuizzes, setCourseQuizzes] = useState([]);
+
+  useEffect(() => {
+    if (!courseId) return undefined;
+    let active = true;
+    const loadQuizzes = () => {
+      fetchInstructorCourseQuizzes(courseId)
+        .then((list) => {
+          if (active) setCourseQuizzes(list);
+        })
+        .catch(() => {});
+    };
+    loadQuizzes();
+    window.addEventListener("focus", loadQuizzes);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", loadQuizzes);
+    };
+  }, [courseId]);
+
+  const lessonQuizMap = useMemo(() => {
+    const map = {};
+    for (const q of courseQuizzes) {
+      if (q.lesson) {
+        const lId = q.lesson._id || q.lesson;
+        map[lId] = q;
+      }
+    }
+    return map;
+  }, [courseQuizzes]);
+
+  const hasCourseQuiz = useMemo(
+    () => courseQuizzes.some((q) => q.scope === "course" || !q.lesson),
+    [courseQuizzes]
+  );
 
   const approved = isCourseApproved(course);
   const statusKey = getApprovalStatus(course);
@@ -684,6 +722,22 @@ export const InstructorCourseDetails = () => {
                 </span>
               )}
 
+              {course?.id && (
+                <a
+                  href={`/instructor/courses/${course.id}/quiz`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-semibold shadow-xs transition ${
+                    hasCourseQuiz
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-[#f0440a]/40 hover:text-[#f0440a]"
+                  }`}
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-[#f0440a]" />
+                  {hasCourseQuiz ? "Course Quiz" : "Add Course Quiz"}
+                </a>
+              )}
+
               <button
                 type="button"
                 onClick={() => setEditCourseModalOpen(true)}
@@ -758,6 +812,7 @@ export const InstructorCourseDetails = () => {
                 chapters={chapters}
                 editable
                 canEditVideos={approved}
+                quizMap={lessonQuizMap}
                 onAddChapter={handleOpenAddChapter}
                 onEditChapter={handleOpenEditChapter}
                 onDeleteChapter={handleDeleteChapter}
