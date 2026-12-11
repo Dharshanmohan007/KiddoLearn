@@ -62,9 +62,15 @@ export function normalizeCourse(doc) {
           chapterNumber: String(idx + 1).padStart(2, "0"),
           chapterTitle: lesson.heading || lesson.title || `Chapter ${idx + 1}`,
           title: v.heading || v.title || `Lesson ${vIdx + 1}`,
+          description: v.description || "",
           duration: formatVideoDuration(v.duration),
+          durationSeconds: Number(v.duration) || 0,
           free: vIdx === 0,
           videoUrl: v.video?.url || v.videoUrl || "",
+          approvalStatus: v.approvalStatus || "pending",
+          rejectionReason: v.rejectionReason || "",
+          reviewedAt: v.reviewedAt || null,
+          videoMeta: v.video || null,
         })),
       };
     });
@@ -107,6 +113,7 @@ export function normalizeCourse(doc) {
         ? formatDurationSeconds(doc.totalDuration)
         : doc.duration || "Intro Preview",
     lecturesCount: doc.lecturesCount ?? 0,
+    approvedVideosCount: doc.approvedVideosCount ?? 0,
     rating: avgRatingNum > 0 ? avgRatingNum.toFixed(1) : "0.0",
     reviewsCount: revCount,
     reviews: revCount.toLocaleString("en-IN"),

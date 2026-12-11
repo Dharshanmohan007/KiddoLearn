@@ -4,6 +4,8 @@ import { X, XCircle } from "lucide-react";
 export default function RejectCourseModal({
   open,
   courseTitle = "",
+  modalTitle = "Reject Course",
+  placeholder = "Explain why this course is being rejected (e.g. incomplete syllabus, blurry thumbnail, audio quality)...",
   loading = false,
   onClose,
   onConfirm,
@@ -55,7 +57,7 @@ export default function RejectCourseModal({
             </span>
             <div>
               <h2 className="headfont text-base font-bold text-slate-900">
-                Reject Course
+                {modalTitle}
               </h2>
               {courseTitle && (
                 <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
@@ -90,7 +92,7 @@ export default function RejectCourseModal({
               setReason(e.target.value);
               if (error) setError("");
             }}
-            placeholder="Explain why this course is being rejected (e.g. incomplete syllabus, blurry thumbnail, audio quality)..."
+            placeholder={placeholder}
             className="mt-1.5 w-full resize-none rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs text-slate-800 placeholder-slate-400 outline-none transition focus:border-[#f0440a] focus:bg-white sm:text-sm"
           />
           {error && (

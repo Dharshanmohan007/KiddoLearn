@@ -2,6 +2,7 @@ import React from "react";
 import {
   BookOpen,
   Home,
+  ListVideo,
   LogOut,
   Power,
   ShieldCheck,
@@ -15,6 +16,7 @@ const NAV_ITEMS = [
   { id: "users", label: "Instructor Management", icon: UserCheck },
   { id: "user-management", label: "User Management", icon: Users },
   { id: "courses", label: "Courses", icon: BookOpen },
+  { id: "lesson-approval", label: "Lesson Approval", icon: ListVideo },
   { id: "finance", label: "Finance", icon: Wallet },
 ];
 
