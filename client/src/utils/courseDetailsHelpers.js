@@ -1,4 +1,5 @@
 import { resolvePlaybackUrl } from "../services/lessonVideoService";
+import { stripModerationResources } from "./lessonModerationHelpers";
 
 const DEFAULT_LEARNING_OUTCOMES = [
   "Master core concepts with structured visual lessons",
@@ -167,8 +168,9 @@ export const SAMPLE_CHAPTERS = [
  */
 export function normalizeCourseResources(rawResources, useFallback = true) {
   if (Array.isArray(rawResources)) {
-    if (rawResources.length > 0) {
-      return rawResources.map((item, idx) => {
+    const cleanResources = stripModerationResources(rawResources);
+    if (cleanResources.length > 0) {
+      return cleanResources.map((item, idx) => {
         const resolvedUrl = resolvePlaybackUrl(item?.url || "#", item?.provider);
         if (item?.title && item?.type) {
           return {

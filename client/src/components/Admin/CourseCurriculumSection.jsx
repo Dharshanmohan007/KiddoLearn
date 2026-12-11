@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -8,12 +9,16 @@ import {
   ExternalLink,
   HelpCircle,
   Lock,
-  PauseCircle,
   Play,
   Plus,
   Trash2,
+  X,
+  XCircle,
 } from "lucide-react";
 import { normalizeCourseChapters } from "../../utils/courseDetailsHelpers";
+
+const getLessonApprovalStatus = (lesson) =>
+  String(lesson?.approvalStatus || "pending").toLowerCase();
 
 export default function CourseCurriculumSection({
   course,
@@ -21,6 +26,10 @@ export default function CourseCurriculumSection({
   onPlayLesson,
   editable = false,
   canEditVideos = true,
+  showLessonStatusTabs = false,
+  adminModeration = null,
+  emptyChaptersMessage = "",
+  approvalPendingMessage = "",
   onAddChapter,
   onEditChapter,
   onDeleteChapter,
@@ -39,22 +48,67 @@ export default function CourseCurriculumSection({
     return normalizeCourseChapters(course);
   }, [chaptersProp, course]);
 
+  const showModerationStatus = Boolean(
+    editable || showLessonStatusTabs || adminModeration
+  );
+  const [lessonStatusFilter, setLessonStatusFilter] = useState("all");
+  const effectiveStatusFilter = showLessonStatusTabs ? lessonStatusFilter : "all";
+
+  const lessonStatusCounts = useMemo(() => {
+    const counts = { all: 0, pending: 0, approved: 0, rejected: 0 };
+    chapters.forEach((ch) => {
+      (ch.lessons || []).forEach((lesson) => {
+        counts.all += 1;
+        const status = getLessonApprovalStatus(lesson);
+        if (status === "approved") counts.approved += 1;
+        else if (status === "rejected") counts.rejected += 1;
+        else counts.pending += 1;
+      });
+    });
+    return counts;
+  }, [chapters]);
+
+  const visibleChapters = useMemo(() => {
+    return chapters
+      .map((ch, originalChapterIdx) => {
+        const mappedLessons = (ch.lessons || []).map(
+          (lesson, originalLessonIdx) => ({
+            ...lesson,
+            _originalLessonIdx: originalLessonIdx,
+          })
+        );
+        const filteredLessons =
+          effectiveStatusFilter === "all"
+            ? mappedLessons
+            : mappedLessons.filter(
+                (lesson) =>
+                  getLessonApprovalStatus(lesson) === effectiveStatusFilter
+              );
+        return {
+          ...ch,
+          _originalChapterIdx: originalChapterIdx,
+          lessons: filteredLessons,
+        };
+      })
+      .filter((ch) => effectiveStatusFilter === "all" || ch.lessons.length > 0);
+  }, [chapters, effectiveStatusFilter]);
+
   const activeChapterId = useMemo(() => {
     const activeLessonId = userWatchState?.activeLessonId;
-    if (!activeLessonId) return chapters[0]?.id || null;
-    const match = chapters.find((ch) =>
+    if (!activeLessonId) return visibleChapters[0]?.id || null;
+    const match = visibleChapters.find((ch) =>
       (ch.lessons || []).some((l) => l.id === activeLessonId)
     );
-    return match?.id || chapters[0]?.id || null;
-  }, [chapters, userWatchState?.activeLessonId]);
+    return match?.id || visibleChapters[0]?.id || null;
+  }, [visibleChapters, userWatchState?.activeLessonId]);
 
   const [expandedIds, setExpandedIds] = useState(null);
 
   const resolvedExpandedIds = useMemo(() => {
     if (expandedIds !== null) return expandedIds;
-    const defaultId = activeChapterId || chapters[0]?.id;
+    const defaultId = activeChapterId || visibleChapters[0]?.id;
     return defaultId ? [defaultId] : [];
-  }, [expandedIds, activeChapterId, chapters]);
+  }, [expandedIds, activeChapterId, visibleChapters]);
 
   const toggleChapter = (id) => {
     setExpandedIds((prev) => {
@@ -101,7 +155,7 @@ export default function CourseCurriculumSection({
             </span>
           )}
 
-          {editable && (
+          {editable ? (
             <button
               type="button"
               onClick={onAddChapter}
@@ -110,6 +164,13 @@ export default function CourseCurriculumSection({
               <Plus className="h-3.5 w-3.5" />
               Add Chapter
             </button>
+          ) : (
+            approvalPendingMessage && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-800">
+                <Lock className="h-3 w-3 shrink-0 text-amber-600" />
+                {approvalPendingMessage}
+              </span>
+            )
           )}
         </div>
 
@@ -168,6 +229,70 @@ export default function CourseCurriculumSection({
           </div>
         )}
 
+        {/* Lesson Approval Status Filter Tabs (Instructor / Admin) */}
+        {showLessonStatusTabs && totalLessons > 0 && (
+          <div
+            role="tablist"
+            aria-label="Filter lessons by approval status"
+            className="mt-4 flex flex-wrap items-center gap-1.5 rounded-xl bg-slate-100/90 p-1"
+          >
+            {[
+              { id: "all", label: "All", count: lessonStatusCounts.all },
+              {
+                id: "pending",
+                label: "Pending with Admin",
+                count: lessonStatusCounts.pending,
+              },
+              {
+                id: "approved",
+                label: "Approved",
+                count: lessonStatusCounts.approved,
+              },
+              {
+                id: "rejected",
+                label: "Rejected",
+                count: lessonStatusCounts.rejected,
+              },
+            ].map((tab) => {
+              const isSelected = effectiveStatusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    setLessonStatusFilter(tab.id);
+                    setExpandedIds(null);
+                  }}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    isSelected
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      isSelected
+                        ? tab.id === "pending"
+                          ? "bg-amber-100 text-amber-800"
+                          : tab.id === "approved"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : tab.id === "rejected"
+                              ? "bg-red-100 text-red-700"
+                              : "bg-[#f0440a]/10 text-[#f0440a]"
+                        : "bg-slate-200/80 text-slate-600"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Chapter Accordions */}
         {chapters.length === 0 ? (
           <div className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-10 text-center">
@@ -175,14 +300,32 @@ export default function CourseCurriculumSection({
               No chapters added yet
             </p>
             <p className="mt-1 text-[11px] text-slate-500">
-              {editable
-                ? "Click Add Chapter above to create your first module and price."
-                : "Course chapters will appear here once added."}
+              {emptyChaptersMessage ||
+                (editable
+                  ? "Click Add Chapter above to create your first module and price."
+                  : "Course chapters will appear here once added.")}
             </p>
+          </div>
+        ) : visibleChapters.length === 0 ? (
+          <div className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center">
+            <p className="text-xs font-semibold text-slate-700">
+              No lessons in this approval state
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setLessonStatusFilter("all");
+                setExpandedIds(null);
+              }}
+              className="mt-2.5 inline-flex cursor-pointer items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-[#f0440a]/40 hover:text-[#f0440a]"
+            >
+              Show All Lessons
+            </button>
           </div>
         ) : (
         <div className="mt-5 space-y-3">
-          {chapters.map((chapter, chapterIdx) => {
+          {visibleChapters.map((chapter) => {
+            const chapterIdx = chapter._originalChapterIdx;
             const isOpen = resolvedExpandedIds.includes(chapter.id);
             const isChapterUnlocked = purchaseState
               ? Boolean(purchaseState.isCourseEnrolled) ||
@@ -345,7 +488,9 @@ export default function CourseCurriculumSection({
                       </div>
                     ) : (
                       <ul className="divide-y divide-slate-100">
-                        {chapter.lessons.map((lesson, lessonIdx) => {
+                        {chapter.lessons.map((lesson) => {
+                          const lessonIdx = lesson._originalLessonIdx;
+                          const lessonStatus = getLessonApprovalStatus(lesson);
                           const isCurrent =
                             userWatchState?.activeLessonId === lesson.id;
                           const isWatched = watchedSet.has(lesson.id);
@@ -353,26 +498,8 @@ export default function CourseCurriculumSection({
                             userWatchState?.lessonTimestamps?.[lesson.id];
                           const hasStoppedTime =
                             stopInfo && Number(stopInfo.stoppedAt) > 0;
-                          const stoppedLabel = hasStoppedTime
-                            ? userWatchState.formatStoppedTimestamp(
-                                stopInfo.stoppedAt
-                              )
-                            : "";
-                          const whenLabel = hasStoppedTime
-                            ? userWatchState.formatLastWatchedTime(
-                                stopInfo.updatedAt
-                              )
-                            : "";
-                          const pct =
-                            hasStoppedTime && stopInfo.duration > 0
-                              ? Math.min(
-                                  100,
-                                  Math.round(
-                                    (stopInfo.stoppedAt / stopInfo.duration) *
-                                      100
-                                  )
-                                )
-                              : 0;
+                          const showContinueBorder =
+                            !isWatched && (isCurrent || hasStoppedTime);
 
                           const isLockedForPurchase =
                             Boolean(purchaseState) &&
@@ -386,10 +513,10 @@ export default function CourseCurriculumSection({
                             <li
                               key={lesson.id}
                               className={`relative transition-colors ${
-                                isWatched
+                                showContinueBorder
                                   ? "bg-[#fff6f2]/90 before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-[4px] before:bg-[#f0440a]"
                                   : isCurrent
-                                    ? "bg-indigo-50/70"
+                                    ? "bg-slate-50/80"
                                     : "hover:bg-slate-50"
                               }`}
                             >
@@ -414,7 +541,7 @@ export default function CourseCurriculumSection({
                                         isCurrent
                                           ? "bg-[#f0440a] text-white shadow-xs"
                                           : isWatched
-                                            ? "bg-[#f0440a]/15 text-[#f0440a]"
+                                            ? "bg-emerald-500/15 text-emerald-700"
                                             : isAccessible
                                               ? "bg-indigo-50 text-[#f0440a]"
                                               : "bg-slate-100 text-slate-400"
@@ -439,26 +566,34 @@ export default function CourseCurriculumSection({
                                             Playing
                                           </span>
                                         )}
+                                        {showModerationStatus &&
+                                          (lessonStatus === "approved" ? (
+                                            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                                              <CheckCircle2 className="h-3 w-3" />
+                                              Approved
+                                            </span>
+                                          ) : lessonStatus === "rejected" ? (
+                                            <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">
+                                              <XCircle className="h-3 w-3" />
+                                              Rejected
+                                            </span>
+                                          ) : (
+                                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                              <Clock className="h-3 w-3 text-amber-600" />
+                                              Pending with Admin
+                                            </span>
+                                          ))}
                                       </div>
                                       <p className="truncate text-xs font-semibold text-slate-800 sm:text-sm">
                                         {lesson.title}
                                       </p>
-
-                                      {/* Stopped Timing Badge for User */}
-                                      {hasStoppedTime && (
-                                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-[#f0440a]">
-                                            <PauseCircle className="h-3 w-3" />
-                                            Stopped at {stoppedLabel}
-                                          </span>
-                                          {whenLabel && (
-                                            <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
-                                              <Clock className="h-2.5 w-2.5" />
-                                              {whenLabel}
-                                            </span>
-                                          )}
-                                        </div>
-                                      )}
+                                      {showModerationStatus &&
+                                        lessonStatus === "rejected" &&
+                                        lesson.rejectionReason && (
+                                          <p className="mt-0.5 line-clamp-2 text-[11px] font-medium text-red-600">
+                                            Reason: {lesson.rejectionReason}
+                                          </p>
+                                        )}
                                     </div>
                                   </div>
 
@@ -481,20 +616,79 @@ export default function CourseCurriculumSection({
                                 </button>
 
                                 {userWatchState?.onToggleWatched &&
-                                  !isLockedForPurchase && (
+                                  !isLockedForPurchase ? (
                                   <button
                                     type="button"
                                     onClick={(e) =>
                                       userWatchState.onToggleWatched(e, lesson)
                                     }
-                                    className={`mr-3 shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                                    className={`mr-3 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
                                       isWatched
-                                        ? "bg-[#f0440a]/12 text-[#f0440a] hover:bg-[#f0440a]/20"
+                                        ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25"
                                         : "bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-[#f0440a]"
                                     }`}
                                   >
-                                    {isWatched ? "Watched" : "Mark Done"}
+                                    {isWatched && (
+                                      <CheckCircle2 className="h-3 w-3" />
+                                    )}
+                                    <span>
+                                      {isWatched ? "Completed" : "Mark Done"}
+                                    </span>
                                   </button>
+                                ) : (
+                                  userWatchState &&
+                                  !isLockedForPurchase &&
+                                  isWatched && (
+                                    <span className="mr-3 inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      Completed
+                                    </span>
+                                  )
+                                )}
+
+                                {adminModeration && (
+                                  <div className="flex shrink-0 items-center gap-1 pr-3">
+                                    {lessonStatus !== "approved" && (
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          adminModeration.actionLoadingId ===
+                                          lesson.id
+                                        }
+                                        onClick={() =>
+                                          adminModeration.onApproveLesson?.(
+                                            lesson
+                                          )
+                                        }
+                                        title="Approve lesson"
+                                        aria-label={`Approve ${lesson.title}`}
+                                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                      >
+                                        <Check className="h-3 w-3" />
+                                        Approve
+                                      </button>
+                                    )}
+                                    {lessonStatus !== "rejected" && (
+                                      <button
+                                        type="button"
+                                        disabled={
+                                          adminModeration.actionLoadingId ===
+                                          lesson.id
+                                        }
+                                        onClick={() =>
+                                          adminModeration.onRejectLesson?.(
+                                            lesson
+                                          )
+                                        }
+                                        title="Reject lesson"
+                                        aria-label={`Reject ${lesson.title}`}
+                                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-red-200 bg-red-50 px-2.5 text-[11px] font-bold text-red-700 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                                      >
+                                        <X className="h-3 w-3" />
+                                        Reject
+                                      </button>
+                                    )}
+                                  </div>
                                 )}
 
                                 {editable && (
@@ -533,15 +727,6 @@ export default function CourseCurriculumSection({
                                   </div>
                                 )}
                               </div>
-
-                              {pct > 0 && (
-                                <div className="mx-4 mb-2 h-1 overflow-hidden rounded-full bg-slate-100">
-                                  <div
-                                    className="h-full rounded-full bg-[#f0440a]"
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
-                              )}
                             </li>
                           );
                         })}

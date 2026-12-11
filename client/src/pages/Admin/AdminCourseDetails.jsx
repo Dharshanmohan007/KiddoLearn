@@ -1,12 +1,18 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
-import { CheckCircle2, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, RefreshCw, XCircle } from "lucide-react";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import CourseVideoModal from "../../components/common/CourseVideoModal";
 import CourseDetailsSidebarCard from "../../components/Admin/CourseDetailsSidebarCard";
 import CourseCurriculumSection from "../../components/Admin/CourseCurriculumSection";
 import RejectCourseModal from "../../components/Admin/RejectCourseModal";
+import {
+  approveVideoApi,
+  rejectVideoApi,
+  updateInstructorCourseApi,
+} from "../../services/instructorApiService";
+import { buildCourseResourcesWithModeration } from "../../utils/lessonModerationHelpers";
 import { normalizeCourse } from "../../utils/courseNormalizer";
 
 const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
@@ -16,7 +22,8 @@ export default function AdminCourseDetails({ courseId }) {
   const [course, setCourse] = useState(location.state?.course || null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
-  const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [actionLoadingLessonId, setActionLoadingLessonId] = useState(null);
+  const [rejectTarget, setRejectTarget] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [activeLesson, setActiveLesson] = useState(null);
 
@@ -71,11 +78,33 @@ export default function AdminCourseDetails({ courseId }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || `Failed to ${action} course`);
 
+      const hasApprovedLessons = Number(course.approvedVideosCount || 0) > 0;
+      const desiredPublishStatus =
+        nextStatus === "approved" && hasApprovedLessons ? "published" : "draft";
+
+      if (
+        (nextStatus === "approved" && !hasApprovedLessons && data?.data?.status !== "draft") ||
+        (nextStatus === "rejected" && data?.data?.status === "published")
+      ) {
+        await updateInstructorCourseApi(course.id, {
+          status: desiredPublishStatus,
+          resources: buildCourseResourcesWithModeration(
+            course.rawResources || course.resources || [],
+            {
+              approvedCount: course.approvedVideosCount || 0,
+              pendingCount: course.pendingVideosCount || 0,
+              rejectedCount: course.rejectedVideosCount || 0,
+            }
+          ),
+        }).catch(() => {});
+      }
+
       setCourse((prev) =>
         prev
           ? {
               ...prev,
               status: nextStatus,
+              courseStatus: desiredPublishStatus,
               rejectionReason: nextStatus === "rejected" ? reason : "",
             }
           : prev
@@ -91,17 +120,127 @@ export default function AdminCourseDetails({ courseId }) {
     }
   };
 
+  const updateCourseLessonModeration = (updatedVideo, nextCourseStatus) => {
+    setCourse((prev) => {
+      if (!prev) return prev;
+      const nextChapters = (prev.chapters || []).map((ch) => ({
+        ...ch,
+        lessons: (ch.lessons || []).map((lesson) =>
+          lesson.id === updatedVideo.id
+            ? {
+                ...lesson,
+                approvalStatus: updatedVideo.approvalStatus,
+                rejectionReason: updatedVideo.rejectionReason || "",
+                rawResources: updatedVideo.rawResources || lesson.rawResources,
+                resources: updatedVideo.resources || lesson.resources,
+              }
+            : lesson
+        ),
+      }));
+
+      let approvedVideosCount = 0;
+      let pendingVideosCount = 0;
+      let rejectedVideosCount = 0;
+      nextChapters.forEach((ch) => {
+        (ch.lessons || []).forEach((lesson) => {
+          const st = String(lesson.approvalStatus || "pending").toLowerCase();
+          if (st === "approved") approvedVideosCount += 1;
+          else if (st === "rejected") rejectedVideosCount += 1;
+          else pendingVideosCount += 1;
+        });
+      });
+
+      const stats = {
+        approvedCount: approvedVideosCount,
+        pendingCount: pendingVideosCount,
+        rejectedCount: rejectedVideosCount,
+      };
+
+      return {
+        ...prev,
+        chapters: nextChapters,
+        courseStatus:
+          nextCourseStatus ||
+          (prev.status === "approved" && approvedVideosCount > 0
+            ? "published"
+            : "draft"),
+        rawResources: buildCourseResourcesWithModeration(
+          prev.rawResources || prev.resources || [],
+          stats
+        ),
+        hasLessonModerationMeta: true,
+        approvedVideosCount,
+        pendingVideosCount,
+        rejectedVideosCount,
+      };
+    });
+  };
+
   const handleStatusChange = async (nextStatus) => {
     if (nextStatus === "rejected") {
-      setRejectModalOpen(true);
+      setRejectTarget({ type: "course" });
       return;
     }
     await submitStatusChange(nextStatus);
   };
 
+  const handleApproveLesson = async (lesson) => {
+    if (!lesson?.id) return;
+    setActionLoadingLessonId(lesson.id);
+    try {
+      const res = await approveVideoApi(lesson.id, {
+        lesson,
+        course,
+        chapters: course?.chapters || [],
+      });
+      updateCourseLessonModeration(res.video, res.courseStatus);
+      toast.success(
+        res.autoPublished
+          ? `Lesson "${lesson.title}" approved! Course is now automatically published.`
+          : `Lesson "${lesson.title}" approved!`
+      );
+    } catch (err) {
+      toast.error(err?.message || "Failed to approve lesson");
+    } finally {
+      setActionLoadingLessonId(null);
+    }
+  };
+
+  const handleRejectLesson = (lesson) => {
+    if (!lesson?.id) return;
+    setRejectTarget({ type: "lesson", lesson });
+  };
+
   const handleConfirmReject = async (reason) => {
+    if (rejectTarget?.type === "lesson" && rejectTarget.lesson?.id) {
+      const targetLesson = rejectTarget.lesson;
+      setActionLoadingLessonId(targetLesson.id);
+      try {
+        const wasPublished = course?.courseStatus === "published";
+        const res = await rejectVideoApi(targetLesson.id, reason, {
+          lesson: targetLesson,
+          course,
+          chapters: course?.chapters || [],
+        });
+        updateCourseLessonModeration(res.video, res.courseStatus);
+        if (wasPublished && res.courseStatus === "draft") {
+          toast.info(
+            `Lesson "${targetLesson.title}" rejected. Course reverted to draft until an approved lesson exists.`
+          );
+        } else {
+          toast.warn(`Lesson "${targetLesson.title}" rejected.`);
+        }
+        setRejectTarget(null);
+      } catch (err) {
+        toast.error(err?.message || "Failed to reject lesson");
+      } finally {
+        setActionLoadingLessonId(null);
+      }
+      return;
+    }
+
     const ok = await submitStatusChange("rejected", reason);
-    if (ok) setRejectModalOpen(false);
+    if (ok) setRejectTarget(null);
   };
 
   const handleOpenPreview = (lesson) => {
@@ -148,7 +287,20 @@ export default function AdminCourseDetails({ courseId }) {
         />
 
         {course && (
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {course.status === "approved" && (
+              course.courseStatus === "published" ||
+              Number(course.approvedVideosCount) > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                  Published • Live
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                  <Clock className="h-3 w-3 text-amber-600" />
+                  Awaiting Lesson Approval
+                </span>
+              )
+            )}
             <button
               type="button"
               disabled={actionLoading || course.status === "approved"}
@@ -196,7 +348,12 @@ export default function AdminCourseDetails({ courseId }) {
             <CourseCurriculumSection
               course={course}
               chapters={course.chapters}
-              loading={loading}
+              showLessonStatusTabs={true}
+              adminModeration={{
+                actionLoadingId: actionLoadingLessonId,
+                onApproveLesson: handleApproveLesson,
+                onRejectLesson: handleRejectLesson,
+              }}
               onPlayLesson={handleOpenPreview}
             />
           </div>
@@ -215,10 +372,29 @@ export default function AdminCourseDetails({ courseId }) {
 
       {/* Reject Reason Modal */}
       <RejectCourseModal
-        open={rejectModalOpen}
-        courseTitle={course?.title}
-        loading={actionLoading}
-        onClose={() => setRejectModalOpen(false)}
+        open={Boolean(rejectTarget)}
+        heading={
+          rejectTarget?.type === "lesson" ? "Reject Lesson" : "Reject Course"
+        }
+        confirmLabel={
+          rejectTarget?.type === "lesson" ? "Reject Lesson" : "Confirm Reject"
+        }
+        placeholder={
+          rejectTarget?.type === "lesson"
+            ? "Explain why this lesson video is being rejected (e.g. unclear audio, off-topic content, playback issue)..."
+            : undefined
+        }
+        courseTitle={
+          rejectTarget?.type === "lesson"
+            ? rejectTarget.lesson?.title
+            : course?.title
+        }
+        loading={
+          rejectTarget?.type === "lesson"
+            ? Boolean(actionLoadingLessonId)
+            : actionLoading
+        }
+        onClose={() => setRejectTarget(null)}
         onConfirm={handleConfirmReject}
       />
     </div>

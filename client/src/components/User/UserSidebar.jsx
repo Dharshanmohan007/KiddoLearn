@@ -1,8 +1,8 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  Bookmark,
   BookOpen,
   GraduationCap,
-  Heart,
   Home,
   LayoutGrid,
 } from "lucide-react";
@@ -36,7 +36,7 @@ const NAV_ITEMS = [
     label: "Saved Courses",
     to: "/student/courses?saved=true",
     matchPaths: [],
-    icon: Heart,
+    icon: Bookmark,
   },
 ];
 

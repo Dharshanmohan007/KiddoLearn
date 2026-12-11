@@ -366,19 +366,6 @@ function CreateCourseModalDialog({
   const [skillLevel, setSkillLevel] = useState(
     () => initialCourse?.skillLevel || "All Levels"
   );
-  const [captions, setCaptions] = useState(() =>
-    initialCourse?.captions !== undefined ? Boolean(initialCourse.captions) : true
-  );
-  const [certification, setCertification] = useState(() =>
-    initialCourse?.certification !== undefined
-      ? Boolean(initialCourse.certification)
-      : true
-  );
-  const [appSupport, setAppSupport] = useState(() =>
-    initialCourse?.appSupport !== undefined
-      ? Boolean(initialCourse.appSupport)
-      : true
-  );
 
   const contentRef = useRef(null);
   const languageRef = useRef(null);
@@ -570,9 +557,6 @@ function CreateCourseModalDialog({
       eduCategory,
       specialization,
       skillLevel,
-      captions,
-      certification,
-      appSupport,
     };
   };
 
@@ -1486,36 +1470,6 @@ function CreateCourseModalDialog({
                         />
                       </div>
                     </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-4 border-t border-slate-200/70 pt-3">
-                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={captions}
-                        onChange={(e) => setCaptions(e.target.checked)}
-                        className="h-4 w-4 rounded accent-[#f0440a]"
-                      />
-                      Captions Included
-                    </label>
-                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={certification}
-                        onChange={(e) => setCertification(e.target.checked)}
-                        className="h-4 w-4 rounded accent-[#f0440a]"
-                      />
-                      Completion Certificate
-                    </label>
-                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={appSupport}
-                        onChange={(e) => setAppSupport(e.target.checked)}
-                        className="h-4 w-4 rounded accent-[#f0440a]"
-                      />
-                      Mobile App Support
-                    </label>
                   </div>
                 </div>
               </div>

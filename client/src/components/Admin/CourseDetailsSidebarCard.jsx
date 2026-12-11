@@ -61,43 +61,22 @@ export default function CourseDetailsSidebarCard({
   }, [showLangTooltip]);
 
   const normalized = normalizeCourseForDetails(course);
-  if (!normalized) return null;
 
-  const isPending = normalized.status === "pending";
-  const isApproved = normalized.status === "approved";
-  const isRejected = normalized.status === "rejected";
-  const isDraft = normalized.status === "draft";
+  const isPending = normalized?.status === "pending";
+  const isApproved = normalized?.status === "approved";
+  const isRejected = normalized?.status === "rejected";
+  const isDraft = normalized?.status === "draft";
 
   const languages =
-    Array.isArray(normalized.languages) && normalized.languages.length > 0
+    Array.isArray(normalized?.languages) && normalized.languages.length > 0
       ? normalized.languages
-      : normalized.language
+      : normalized?.language
         ? [normalized.language]
         : ["English", "Hindi", "Tamil"];
   const extraLangsCount = Math.max(0, languages.length - 1);
-  const courseResources =
-    Array.isArray(course.resources) && course.resources.length > 0
-      ? course.resources
-      : DEFAULT_COURSE_RESOURCES;
-  const learningOutcomes =
-    Array.isArray(course.whatYouWillLearn) && course.whatYouWillLearn.length > 0
-      ? course.whatYouWillLearn
-      : LEARNING_OUTCOMES;
-  const courseIncludes =
-    Array.isArray(course.courseIncludes) && course.courseIncludes.length > 0
-      ? course.courseIncludes
-      : COURSE_INCLUDES;
-  const prerequisites =
-    Array.isArray(course.prerequisites) && course.prerequisites.length > 0
-      ? course.prerequisites
-      : PREREQUISITES;
-  const whoThisIsFor =
-    Array.isArray(course.targetAudience) && course.targetAudience.length > 0
-      ? course.targetAudience
-      : WHO_THIS_IS_FOR;
 
   const handleInstructorClick = () => {
-    if (!enableAdminInstructorLink) return;
+    if (!enableAdminInstructorLink || !normalized) return;
     if (normalized.instructorId) {
       navigate(`/admin/users/${normalized.instructorId}`);
       return;
@@ -150,6 +129,8 @@ export default function CourseDetailsSidebarCard({
       active = false;
     };
   }, [course?.id]);
+
+  if (!normalized) return null;
 
   const displayRating =
     feedbackStats.averageRating !== null

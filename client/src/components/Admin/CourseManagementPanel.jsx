@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { normalizeCourse } from "../../utils/courseNormalizer";
+import { updateInstructorCourseApi } from "../../services/instructorApiService";
+import { buildCourseResourcesWithModeration } from "../../utils/lessonModerationHelpers";
 import RejectCourseModal from "./RejectCourseModal";
 import StarRating from "../common/StarRating";
 
@@ -219,12 +221,35 @@ export const CourseManagementPanel = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || `Failed to ${action} course`);
 
+      const targetCourse = courses.find((c) => c.id === id);
+      const hasApprovedLessons = Number(targetCourse?.approvedVideosCount || 0) > 0;
+      const desiredPublishStatus =
+        nextStatus === "approved" && hasApprovedLessons ? "published" : "draft";
+
+      if (
+        (nextStatus === "approved" && !hasApprovedLessons && data?.data?.status !== "draft") ||
+        (nextStatus === "rejected" && data?.data?.status === "published")
+      ) {
+        await updateInstructorCourseApi(id, {
+          status: desiredPublishStatus,
+          resources: buildCourseResourcesWithModeration(
+            targetCourse?.rawResources || targetCourse?.resources || [],
+            {
+              approvedCount: targetCourse?.approvedVideosCount || 0,
+              pendingCount: targetCourse?.pendingVideosCount || 0,
+              rejectedCount: targetCourse?.rejectedVideosCount || 0,
+            }
+          ),
+        }).catch(() => {});
+      }
+
       setCourses((prev) =>
         prev.map((course) =>
           course.id === id
             ? {
                 ...course,
                 status: nextStatus,
+                courseStatus: desiredPublishStatus,
                 rejectionReason: nextStatus === "rejected" ? reason : "",
               }
             : course,
@@ -468,6 +493,12 @@ export const CourseManagementPanel = () => {
                         <p className="mt-2 text-xs font-medium text-slate-600">
                           By {course.instructor}
                         </p>
+                        {course.pendingVideosCount > 0 && (
+                          <p className="mt-1 text-[11px] font-semibold text-amber-700">
+                            {course.pendingVideosCount} pending{" "}
+                            {course.pendingVideosCount === 1 ? "lesson" : "lessons"}
+                          </p>
+                        )}
                       </div>
 
                       {/* Bottom row: Course Fee + Approve/Reject actions */}
@@ -647,21 +678,32 @@ export const CourseManagementPanel = () => {
 
                         {/* Status */}
                         <td className="py-4 px-4">
-                          {isPending && (
-                            <span className="text-xs font-bold text-amber-700">
-                              Pending
-                            </span>
-                          )}
-                          {isApproved && (
-                            <span className="text-xs font-bold text-emerald-700">
-                              Approved
-                            </span>
-                          )}
-                          {isRejected && (
-                            <span className="text-xs font-bold text-red-700">
-                              Rejected
-                            </span>
-                          )}
+                          <div className="flex flex-col items-start gap-0.5">
+                            {isPending && (
+                              <span className="text-xs font-bold text-amber-700">
+                                Pending
+                              </span>
+                            )}
+                            {isApproved && (
+                              <span className="text-xs font-bold text-emerald-700">
+                                Approved
+                                {course.courseStatus === "published" ? " • Live" : ""}
+                              </span>
+                            )}
+                            {isRejected && (
+                              <span className="text-xs font-bold text-red-700">
+                                Rejected
+                              </span>
+                            )}
+                            {course.pendingVideosCount > 0 && (
+                              <span className="text-[11px] font-semibold text-amber-700">
+                                {course.pendingVideosCount} pending{" "}
+                                {course.pendingVideosCount === 1
+                                  ? "lesson"
+                                  : "lessons"}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         {/* Actions */}

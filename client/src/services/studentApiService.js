@@ -1,6 +1,82 @@
 import { TOKEN_STORAGE_KEY } from "../context/AuthContext";
-import { normalizeApiCourse } from "./instructorApiService";
+import { formatDurationFromSeconds, normalizeApiCourse } from "./instructorApiService";
 import { API_BASE_URL } from "./lessonVideoService";
+import { extractLessonModeration } from "../utils/lessonModerationHelpers";
+
+const APPROVED_VIDEOS_PROBE_TTL_MS = 3000;
+const approvedVideosProbeCache = new Map();
+
+async function probeCourseHasApprovedVideos(courseId) {
+  const key = String(courseId || "").trim();
+  if (!key) return false;
+  const cached = approvedVideosProbeCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.promise;
+  }
+
+  const promise = requestStudentJson(`/videos?courseId=${encodeURIComponent(key)}`)
+    .then((res) => {
+      const list = Array.isArray(res?.data) ? res.data : [];
+      return list.filter(
+        (v) => extractLessonModeration(v).approvalStatus === "approved"
+      ).length;
+    })
+    .catch(() => 0);
+
+  approvedVideosProbeCache.set(key, {
+    expiresAt: Date.now() + APPROVED_VIDEOS_PROBE_TTL_MS,
+    promise,
+  });
+  return promise;
+}
+
+async function filterCoursesWithApprovedLessons(courses = []) {
+  const candidates = (Array.isArray(courses) ? courses : []).filter((course) => {
+    if (!course) return false;
+    const isPublished =
+      String(course.courseStatus || course.status || "").toLowerCase() ===
+      "published";
+    const isApproved =
+      !course.approvalStatus ||
+      String(course.approvalStatus).toLowerCase() === "approved";
+    const hasLectures =
+      Number(course.lecturesCount ?? 0) > 0 ||
+      (Array.isArray(course.chapters) &&
+        course.chapters.some((ch) => (ch.lessons || []).length > 0));
+    return isPublished && isApproved && hasLectures;
+  });
+
+  const checks = await Promise.all(
+    candidates.map(async (course) => {
+      if (Array.isArray(course.chapters) && course.chapters.length > 0) {
+        const approvedInChapters = course.chapters.reduce(
+          (sum, ch) =>
+            sum +
+            (ch.lessons || []).filter(
+              (l) =>
+                String(l.approvalStatus || "pending").toLowerCase() ===
+                "approved"
+            ).length,
+          0
+        );
+        return approvedInChapters > 0 ? course : null;
+      }
+
+      if (course.hasLessonModerationMeta) {
+        if (Number(course.approvedVideosCount || 0) <= 0) return null;
+        return {
+          ...course,
+          lecturesCount: Number(course.approvedVideosCount),
+        };
+      }
+
+      const approvedCount = await probeCourseHasApprovedVideos(course.id);
+      return approvedCount > 0 ? { ...course, lecturesCount: approvedCount } : null;
+    })
+  );
+
+  return checks.filter(Boolean);
+}
 
 export const MONGO_OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
 
@@ -59,35 +135,39 @@ async function requestStudentJson(endpoint, { method = "GET", body, requireAuth 
 export const fetchPublishedCoursesApi = async (user = null) => {
   const res = await requestStudentJson("/courses");
   const list = Array.isArray(res?.data) ? res.data : [];
-  return list.map((item) => normalizeApiCourse(item, user)).filter(Boolean);
+  const normalized = list.map((item) => normalizeApiCourse(item, user)).filter(Boolean);
+  return filterCoursesWithApprovedLessons(normalized);
 };
 
 export const fetchRecommendedCoursesApi = async (user = null) => {
   const res = await requestStudentJson("/courses?recommended=true");
   const list = Array.isArray(res?.data) ? res.data : [];
-  return list.map((item) => normalizeApiCourse(item, user)).filter(Boolean);
+  const normalized = list.map((item) => normalizeApiCourse(item, user)).filter(Boolean);
+  return filterCoursesWithApprovedLessons(normalized);
 };
 
 export const fetchEnrolledCoursesApi = async (user = null) => {
   const res = await requestStudentJson("/courses/enrolled", { requireAuth: true });
   const list = Array.isArray(res?.data) ? res.data : [];
-  return list
+  const normalized = list
     .map((item) => {
-      const normalized = normalizeApiCourse(item, user);
-      return normalized ? { ...normalized, isEnrolled: true } : null;
+      const course = normalizeApiCourse(item, user);
+      return course ? { ...course, isEnrolled: true } : null;
     })
     .filter(Boolean);
+  return filterCoursesWithApprovedLessons(normalized);
 };
 
 export const fetchSavedCoursesApi = async (user = null) => {
   const res = await requestStudentJson("/courses/saved", { requireAuth: true });
   const list = Array.isArray(res?.data) ? res.data : [];
-  return list
+  const normalized = list
     .map((item) => {
-      const normalized = normalizeApiCourse(item, user);
-      return normalized ? { ...normalized, isSaved: true } : null;
+      const course = normalizeApiCourse(item, user);
+      return course ? { ...course, isSaved: true } : null;
     })
     .filter(Boolean);
+  return filterCoursesWithApprovedLessons(normalized);
 };
 
 export const fetchMyProgressApi = async (user = null) => {
@@ -303,13 +383,88 @@ export const fetchStudentCourseDetailApi = async (courseId, user = null) => {
   const courseRes = await requestStudentJson(
     `/courses/${encodeURIComponent(courseId)}`
   );
-  const course = normalizeApiCourse(courseRes?.data, user);
-  if (!course) return { course: null, progressData: null };
+  const rawCourse = normalizeApiCourse(courseRes?.data, user);
+  if (!rawCourse) return { course: null, progressData: null };
+
+  const isPublishedAndApproved =
+    String(rawCourse.courseStatus || rawCourse.status || "").toLowerCase() ===
+      "published" &&
+    (!rawCourse.approvalStatus ||
+      String(rawCourse.approvalStatus).toLowerCase() === "approved");
+  if (!isPublishedAndApproved) {
+    return { course: null, progressData: null };
+  }
+
+  const approvedChapters = (rawCourse.chapters || [])
+    .map((ch, chIdx) => {
+      const approvedLessons = (ch.lessons || [])
+        .filter(
+          (lesson) =>
+            String(lesson.approvalStatus || "pending").toLowerCase() ===
+            "approved"
+        )
+        .map((lesson, lIdx) => ({
+          ...lesson,
+          number: String(lIdx + 1).padStart(2, "0"),
+        }));
+      const chSeconds = approvedLessons.reduce(
+        (sum, l) => sum + (Number(l.durationSeconds) || 0),
+        0
+      );
+      return {
+        ...ch,
+        number: String(chIdx + 1).padStart(2, "0"),
+        lessons: approvedLessons,
+        duration:
+          chSeconds > 0 ? formatDurationFromSeconds(chSeconds) : ch.duration,
+      };
+    })
+    .filter((ch) => ch.lessons.length > 0);
+
+  const approvedLessonIds = new Set(
+    approvedChapters.flatMap((ch) => ch.lessons.map((l) => String(l.id)))
+  );
+  if (approvedLessonIds.size === 0) {
+    return { course: null, progressData: null };
+  }
+
+  const approvedDurationSeconds = approvedChapters.reduce(
+    (sum, ch) =>
+      sum +
+      ch.lessons.reduce((lSum, l) => lSum + (Number(l.durationSeconds) || 0), 0),
+    0
+  );
+
+  const course = {
+    ...rawCourse,
+    chapters: approvedChapters,
+    curriculum: approvedChapters,
+    lecturesCount: approvedLessonIds.size,
+    duration:
+      approvedDurationSeconds > 0
+        ? formatDurationFromSeconds(approvedDurationSeconds)
+        : rawCourse.duration,
+  };
 
   let progressData = null;
   if (getAuthToken()) {
     try {
-      progressData = await fetchStudentCourseProgressApi(courseId);
+      const rawProgress = await fetchStudentCourseProgressApi(courseId);
+      if (rawProgress) {
+        progressData = {
+          ...rawProgress,
+          lessons: Array.isArray(rawProgress.lessons)
+            ? rawProgress.lessons
+                .map((lessonItem) => ({
+                  ...lessonItem,
+                  videos: (lessonItem.videos || []).filter((vid) =>
+                    approvedLessonIds.has(String(vid._id || vid.id || ""))
+                  ),
+                }))
+                .filter((lessonItem) => lessonItem.videos.length > 0)
+            : [],
+        };
+      }
     } catch {
       progressData = null;
     }

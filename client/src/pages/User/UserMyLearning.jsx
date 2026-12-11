@@ -73,9 +73,16 @@ export const UserMyLearning = () => {
           if (cid) nextFeedbackMap[cid] = fb;
         });
 
+        const visibleProgressItems =
+          enrolledRes.status === "fulfilled"
+            ? progressItems.filter((item) =>
+                enrolledCourses.some((c) => c.id === String(item.courseId))
+              )
+            : progressItems;
+
         setLearningEntries(
           buildMyLearningEntries({
-            progressItems,
+            progressItems: visibleProgressItems,
             enrolledCourses,
             user,
           })

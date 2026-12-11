@@ -98,7 +98,7 @@ export default function StackCards({
             }`}
           >
             <span className="text-xl font-bold leading-none tracking-tight text-[#17191b] xl:text-2xl">
-              {values.topLeft ?? "$63k"}
+              {values.topLeft ?? "63"}
             </span>
 
             {/* Miniature Vertical Bar Chart */}
@@ -261,7 +261,7 @@ export default function StackCards({
 
           <div className="mt-1.5 flex items-end justify-between gap-2">
             <span className="text-xl font-bold leading-none tracking-tight text-[#17191b] xl:text-2xl">
-              {values.bottomRight ?? "80"}
+              {values.bottomRight ?? "$80k"}
             </span>
 
             {/* Decorative Orange & Light-Gray Dot Matrix Chart */}
