@@ -40,6 +40,8 @@ export default function CourseCurriculumSection({
   purchaseState = null,
   quizMap = {},
   lessonProgressMap = {},
+  courseQuiz = null,
+  onViewQuiz = null,
 }) {
   const chapters = useMemo(() => {
     if (Array.isArray(chaptersProp)) {
@@ -426,6 +428,12 @@ export default function CourseCurriculumSection({
                           ₹{chapter.price ?? 0}
                         </span>
                       )}
+                      {!editable && onViewQuiz && quizMap?.[chapter.id] && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          <HelpCircle className="h-3 w-3" />
+                          Quiz
+                        </span>
+                      )}
                       <span className="grid h-7 w-7 place-items-center rounded-full bg-slate-100 text-slate-600">
                         <ChevronDown
                           className={`h-4 w-4 transition-transform duration-200 ${
@@ -733,10 +741,10 @@ export default function CourseCurriculumSection({
                       </ul>
                     )}
 
-                    {/* Student Lesson Quiz Action (opens in new tab) */}
+                    {/* Lesson Quiz Action (Admin overview OR Student take quiz) */}
                     {!editable &&
                       quizMap?.[chapter.id] &&
-                      (!purchaseState || isChapterUnlocked) && (
+                      (onViewQuiz || !purchaseState || isChapterUnlocked) && (
                         <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-[#fffaf7] px-4 py-2.5">
                           <div className="flex min-w-0 items-center gap-2 text-xs">
                             <HelpCircle className="h-4 w-4 shrink-0 text-[#f0440a]" />
@@ -745,31 +753,48 @@ export default function CourseCurriculumSection({
                                 {quizMap[chapter.id].title || "Lesson Quiz"}
                               </p>
                               <p className="text-[11px] text-slate-500">
-                                {quizMap[chapter.id].questionsCount || 0} questions
-                                {quizMap[chapter.id].isCompleted
-                                  ? ` · Completed (${quizMap[chapter.id].bestPercentage ?? 100}%)`
-                                  : " · Mandatory to complete lesson"}
+                                {quizMap[chapter.id].questionsCount ??
+                                  quizMap[chapter.id].questions?.length ??
+                                  0}{" "}
+                                questions
+                                {onViewQuiz
+                                  ? ` · Pass ${quizMap[chapter.id].passingPercentage ?? 0}%`
+                                  : quizMap[chapter.id].isCompleted
+                                    ? ` · Completed (${quizMap[chapter.id].bestPercentage ?? 100}%)`
+                                    : " · Mandatory to complete lesson"}
                               </p>
                             </div>
                           </div>
 
-                          <a
-                            href={`/student/quizzes/${quizMap[chapter.id]._id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
-                              quizMap[chapter.id].isCompleted
-                                ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                : "bg-[#f0440a] text-white hover:bg-[#cf3607]"
-                            }`}
-                          >
-                            <span>
-                              {quizMap[chapter.id].isCompleted
-                                ? "Retake Quiz"
-                                : "Take Quiz"}
-                            </span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
+                          {onViewQuiz ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onViewQuiz(quizMap[chapter.id], chapter)
+                              }
+                              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#f0440a]/30 bg-white px-3 py-1.5 text-[11px] font-bold text-[#f0440a] transition hover:bg-[#f0440a] hover:text-white"
+                            >
+                              <span>View Overview</span>
+                            </button>
+                          ) : (
+                            <a
+                              href={`/student/quizzes/${quizMap[chapter.id]._id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                                quizMap[chapter.id].isCompleted
+                                  ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  : "bg-[#f0440a] text-white hover:bg-[#cf3607]"
+                              }`}
+                            >
+                              <span>
+                                {quizMap[chapter.id].isCompleted
+                                  ? "Retake Quiz"
+                                  : "Take Quiz"}
+                              </span>
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
                         </div>
                       )}
 
@@ -798,6 +823,39 @@ export default function CourseCurriculumSection({
             );
           })}
         </div>
+        )}
+
+        {/* Course Final Quiz (Admin inline inside Course Curriculum) */}
+        {!editable && onViewQuiz && courseQuiz && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f0440a]/20 bg-[#fffaf7] p-3.5 sm:p-4">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#f0440a]/10 text-[#f0440a]">
+                <HelpCircle className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#f0440a]">
+                  Course Final Quiz
+                </p>
+                <p className="truncate text-xs font-bold text-slate-900 sm:text-sm">
+                  {courseQuiz.title || "Course Final Quiz"}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {courseQuiz.questionsCount ??
+                    courseQuiz.questions?.length ??
+                    0}{" "}
+                  questions · Pass {Number(courseQuiz.passingPercentage) || 0}%
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onViewQuiz(courseQuiz)}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#f0440a]/30 bg-white px-3.5 py-1.5 text-[11px] font-bold text-[#f0440a] transition hover:bg-[#f0440a] hover:text-white"
+            >
+              <span>View Overview</span>
+            </button>
+          </div>
         )}
       </section>
     </div>

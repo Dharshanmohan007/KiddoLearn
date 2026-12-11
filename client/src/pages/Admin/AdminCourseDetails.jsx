@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
 import { CheckCircle2, RefreshCw, XCircle } from "lucide-react";
@@ -7,7 +7,9 @@ import CourseVideoModal from "../../components/common/CourseVideoModal";
 import CourseDetailsSidebarCard from "../../components/Admin/CourseDetailsSidebarCard";
 import CourseCurriculumSection from "../../components/Admin/CourseCurriculumSection";
 import RejectCourseModal from "../../components/Admin/RejectCourseModal";
+import AdminQuizOverviewModal from "../../components/Admin/AdminQuizOverviewModal";
 import { normalizeCourse } from "../../utils/courseNormalizer";
+import { fetchInstructorCourseQuizzes } from "../../services/quizService";
 
 const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
 
@@ -19,6 +21,12 @@ export default function AdminCourseDetails({ courseId }) {
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [activeLesson, setActiveLesson] = useState(null);
+  const [courseQuizzes, setCourseQuizzes] = useState([]);
+  const [quizOverview, setQuizOverview] = useState({
+    open: false,
+    quiz: null,
+    chapterTitle: "",
+  });
 
   useEffect(() => {
     let active = true;
@@ -52,6 +60,44 @@ export default function AdminCourseDetails({ courseId }) {
       active = false;
     };
   }, [courseId]);
+
+  useEffect(() => {
+    if (!courseId) return undefined;
+    let active = true;
+    fetchInstructorCourseQuizzes(courseId)
+      .then((list) => {
+        if (active) setCourseQuizzes(list);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [courseId]);
+
+  const lessonQuizMap = useMemo(() => {
+    const map = {};
+    for (const q of courseQuizzes) {
+      if (q.lesson) {
+        const lId = q.lesson._id || q.lesson;
+        map[lId] = q;
+      }
+    }
+    return map;
+  }, [courseQuizzes]);
+
+  const courseQuiz = useMemo(
+    () => courseQuizzes.find((q) => q.scope === "course" || !q.lesson) || null,
+    [courseQuizzes]
+  );
+
+  const handleOpenQuizOverview = (quiz, chapter = null) => {
+    if (!quiz) return;
+    setQuizOverview({
+      open: true,
+      quiz,
+      chapterTitle: chapter?.title || quiz?.lesson?.heading || "",
+    });
+  };
 
   const submitStatusChange = async (nextStatus, reason = "") => {
     if (!course) return false;
@@ -197,7 +243,10 @@ export default function AdminCourseDetails({ courseId }) {
               course={course}
               chapters={course.chapters}
               loading={loading}
+              quizMap={lessonQuizMap}
+              courseQuiz={courseQuiz}
               onPlayLesson={handleOpenPreview}
+              onViewQuiz={handleOpenQuizOverview}
             />
           </div>
         </div>
@@ -220,6 +269,16 @@ export default function AdminCourseDetails({ courseId }) {
         loading={actionLoading}
         onClose={() => setRejectModalOpen(false)}
         onConfirm={handleConfirmReject}
+      />
+
+      {/* Quiz Overview Modal */}
+      <AdminQuizOverviewModal
+        open={quizOverview.open}
+        quiz={quizOverview.quiz}
+        chapterTitle={quizOverview.chapterTitle}
+        onClose={() =>
+          setQuizOverview({ open: false, quiz: null, chapterTitle: "" })
+        }
       />
     </div>
   );
