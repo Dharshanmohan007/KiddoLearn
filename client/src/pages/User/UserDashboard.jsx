@@ -105,8 +105,19 @@ export const UserDashboard = () => {
           ? catalogRes.value
           : [];
 
+      const visibleProgressItems =
+        enrolledRes.status === "fulfilled"
+          ? progressItems.filter((item) =>
+              enrolledCourses.some((c) => c.id === String(item.courseId))
+            )
+          : progressItems;
+
       setMyLearningEntries(
-        buildMyLearningEntries({ progressItems, enrolledCourses, user })
+        buildMyLearningEntries({
+          progressItems: visibleProgressItems,
+          enrolledCourses,
+          user,
+        })
       );
       setSavedCourseIds(savedCourses.map((c) => c.id));
 

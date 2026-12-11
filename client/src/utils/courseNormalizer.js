@@ -1,3 +1,10 @@
+import {
+  computeLessonModerationStats,
+  extractCourseModerationSummary,
+  extractLessonModeration,
+  stripModerationResources,
+} from "./lessonModerationHelpers";
+
 export function formatDurationSeconds(totalSeconds = 0) {
   const sec = Number(totalSeconds) || 0;
   if (sec <= 0) return "0m";
@@ -48,7 +55,7 @@ export function normalizeCourse(doc) {
         duration: formatDurationSeconds(chapterDurationSec),
         price: lesson.price ?? 0,
         resources: Array.isArray(lesson.resources)
-          ? lesson.resources.map((r, rIdx) => ({
+          ? stripModerationResources(lesson.resources).map((r, rIdx) => ({
               id: r.publicId || `${lesson._id || idx}-r-${rIdx}`,
               title: r.title || `Chapter Resource ${rIdx + 1}`,
               type: r.type || "PDF",
@@ -56,28 +63,40 @@ export function normalizeCourse(doc) {
               url: r.url || "#",
             }))
           : [],
-        lessons: vids.map((v, vIdx) => ({
-          id: v._id || v.id || `vid-${vIdx + 1}`,
-          number: String(vIdx + 1).padStart(2, "0"),
-          chapterNumber: String(idx + 1).padStart(2, "0"),
-          chapterTitle: lesson.heading || lesson.title || `Chapter ${idx + 1}`,
-          title: v.heading || v.title || `Lesson ${vIdx + 1}`,
-          duration: formatVideoDuration(v.duration),
-          free: vIdx === 0,
-          videoUrl: v.video?.url || v.videoUrl || "",
-        })),
+        lessons: vids.map((v, vIdx) => {
+          const mod = extractLessonModeration(v);
+          return {
+            id: v._id || v.id || `vid-${vIdx + 1}`,
+            number: String(vIdx + 1).padStart(2, "0"),
+            chapterNumber: String(idx + 1).padStart(2, "0"),
+            chapterTitle: lesson.heading || lesson.title || `Chapter ${idx + 1}`,
+            title: v.heading || v.title || `Lesson ${vIdx + 1}`,
+            duration: formatVideoDuration(v.duration),
+            free: vIdx === 0,
+            videoUrl: v.video?.url || v.videoUrl || "",
+            rawResources: Array.isArray(v.resources) ? v.resources : [],
+            resources: stripModerationResources(v.resources),
+            approvalStatus: mod.approvalStatus,
+            rejectionReason: mod.rejectionReason,
+          };
+        }),
       };
     });
 
-  const resources = Array.isArray(doc.resources)
-    ? doc.resources.map((r, idx) => ({
-        id: r.publicId || `res-${idx}`,
-        title: r.title || `Course Resource ${idx + 1}`,
-        type: r.type || "PDF",
-        meta: r.meta || "Attachment",
-        url: r.url || "#",
-      }))
-    : [];
+  const rawCourseResources = Array.isArray(doc.resources) ? doc.resources : [];
+  const resources = stripModerationResources(rawCourseResources).map((r, idx) => ({
+    id: r.publicId || `res-${idx}`,
+    title: r.title || `Course Resource ${idx + 1}`,
+    type: r.type || "PDF",
+    meta: r.meta || "Attachment",
+    url: r.url || "#",
+  }));
+
+  const courseModSummary = extractCourseModerationSummary({
+    rawResources: rawCourseResources,
+  });
+  const computedStats =
+    chapters.length > 0 ? computeLessonModerationStats(chapters) : null;
 
   const avgRatingNum = Number(doc.averageRating) || 0;
   const revCount = Number(doc.ratingsCount) || 0;
@@ -92,7 +111,23 @@ export function normalizeCourse(doc) {
     skillLevel: doc.skillLevel || "All Levels",
     status: doc.approvalStatus || doc.status || "pending",
     rejectionReason: doc.rejectionReason || "",
-    courseStatus: doc.status || "published",
+    courseStatus: doc.status || "draft",
+    hasLessonModerationMeta: courseModSummary.hasMeta || chapters.length > 0,
+    approvedVideosCount: computedStats
+      ? computedStats.approvedCount
+      : courseModSummary.hasMeta
+        ? courseModSummary.approvedCount
+        : Number(doc.approvedVideosCount) || 0,
+    pendingVideosCount: computedStats
+      ? computedStats.pendingCount
+      : courseModSummary.hasMeta
+        ? courseModSummary.pendingCount
+        : Number(doc.pendingVideosCount) || 0,
+    rejectedVideosCount: computedStats
+      ? computedStats.rejectedCount
+      : courseModSummary.hasMeta
+        ? courseModSummary.rejectedCount
+        : Number(doc.rejectedVideosCount) || 0,
     instructorId: instObj?._id || instObj?.id || doc.instructorId || null,
     instructor: instructorName,
     instructorEmail: instObj?.email || doc.instructorEmail || "",
@@ -125,6 +160,7 @@ export function normalizeCourse(doc) {
     courseIncludes: Array.isArray(doc.courseIncludes) ? doc.courseIncludes : [],
     prerequisites: Array.isArray(doc.prerequisites) ? doc.prerequisites : [],
     targetAudience: Array.isArray(doc.targetAudience) ? doc.targetAudience : [],
+    rawResources: rawCourseResources,
     resources,
     chapters,
     createdAt: doc.createdAt || new Date().toISOString(),

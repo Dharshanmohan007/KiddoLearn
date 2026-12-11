@@ -1,6 +1,15 @@
 import { TOKEN_STORAGE_KEY } from "../context/AuthContext";
 import { formatFileSize, getLessonVideoUrl } from "./instructorCourseService";
 import { BACKEND_ORIGIN, resolvePlaybackUrl } from "./lessonVideoService";
+import {
+  buildCourseResourcesWithModeration,
+  buildVideoResourcesWithModeration,
+  computeLessonModerationStats,
+  extractCourseModerationSummary,
+  extractLessonModeration,
+  isModerationResource,
+  stripModerationResources,
+} from "../utils/lessonModerationHelpers";
 
 const RAW_API_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api"
@@ -210,6 +219,8 @@ export const normalizeApiVideo = (raw, index = 0, fallbackChapterId = "") => {
   const order = Number(raw.order) || index + 1;
   const videoUrl = raw.video?.url || raw.videoUrl || getLessonVideoUrl(raw) || "";
   const durationSeconds = parseDurationToSeconds(raw.duration);
+  const rawResources = Array.isArray(raw.resources) ? raw.resources : [];
+  const mod = extractLessonModeration({ ...raw, resources: rawResources });
 
   return {
     id,
@@ -233,10 +244,13 @@ export const normalizeApiVideo = (raw, index = 0, fallbackChapterId = "") => {
     fileSize:
       raw.fileSize ||
       (Number(raw.video?.size) > 0 ? formatFileSize(raw.video.size) : ""),
-    resources: Array.isArray(raw.resources) ? raw.resources : [],
+    rawResources,
+    resources: stripModerationResources(rawResources),
     durationSeconds,
     duration: formatDurationFromSeconds(durationSeconds),
     free: Boolean(raw.free ?? raw.isFreePreview),
+    approvalStatus: mod.approvalStatus,
+    rejectionReason: mod.rejectionReason,
     createdAt: raw.createdAt || null,
     updatedAt: raw.updatedAt || null,
   };
@@ -351,16 +365,20 @@ export const normalizeApiCourse = (raw, user = null) => {
     .sort((a, b) => (a.order || 0) - (b.order || 0));
 
   const fee = Number(raw.fee ?? raw.price ?? 0);
-  const normalizedResources = Array.isArray(raw.resources)
-    ? raw.resources.map((item) =>
-        item && typeof item === "object" && item.url
-          ? {
-              ...item,
-              url: resolvePlaybackUrl(item.url, item.provider),
-            }
-          : item
-      )
-    : [];
+  const rawResourcesList = Array.isArray(raw.resources) ? raw.resources : [];
+  const normalizedResources = stripModerationResources(rawResourcesList).map((item) =>
+    item && typeof item === "object" && item.url
+      ? {
+          ...item,
+          url: resolvePlaybackUrl(item.url, item.provider),
+        }
+      : item
+  );
+  const courseModSummary = extractCourseModerationSummary({
+    rawResources: rawResourcesList,
+  });
+  const chapterStats =
+    chapters.length > 0 ? computeLessonModerationStats(chapters) : null;
   const eduLevel = raw.eduLevel || raw.gradeLabel || raw.level || "";
   const eduCategory = raw.eduCategory || raw.board || "";
   const specialization = raw.specialization || raw.category || "";
@@ -406,7 +424,10 @@ export const normalizeApiCourse = (raw, user = null) => {
     prerequisites: Array.isArray(raw.prerequisites) ? raw.prerequisites : [],
     targetAudience,
     whoThisCourseIsFor: targetAudience,
+    rawResources: rawResourcesList,
     resources: normalizedResources,
+    courseModerationMetaResource: courseModSummary.rawMetaResource,
+    hasLessonModerationMeta: courseModSummary.hasMeta || chapters.length > 0,
     eduLevel,
     gradeLabel: eduLevel,
     level: eduLevel,
@@ -418,10 +439,27 @@ export const normalizeApiCourse = (raw, user = null) => {
     captions: Boolean(raw.captions),
     certification: Boolean(raw.certification),
     appSupport: Boolean(raw.appSupport),
-    status: raw.status || "published",
+    status: raw.status || "draft",
+    courseStatus: raw.status || "draft",
     approvalStatus: raw.approvalStatus
       ? String(raw.approvalStatus).toLowerCase()
       : undefined,
+    rejectionReason: raw.rejectionReason || "",
+    approvedVideosCount: chapterStats
+      ? chapterStats.approvedCount
+      : courseModSummary.hasMeta
+        ? courseModSummary.approvedCount
+        : Number(raw.approvedVideosCount) || 0,
+    pendingVideosCount: chapterStats
+      ? chapterStats.pendingCount
+      : courseModSummary.hasMeta
+        ? courseModSummary.pendingCount
+        : Number(raw.pendingVideosCount) || 0,
+    rejectedVideosCount: chapterStats
+      ? chapterStats.rejectedCount
+      : courseModSummary.hasMeta
+        ? courseModSummary.rejectedCount
+        : Number(raw.rejectedVideosCount) || 0,
     price: fee,
     fee,
     originalFee: Number(raw.originalFee) || 0,
@@ -603,6 +641,10 @@ export const buildCourseApiPayload = (formData, status = "published") => {
       });
     }
   });
+
+  if (formData._courseModerationResource && !isModerationResource(resourceLinks[resourceLinks.length - 1])) {
+    resourceLinks.push(formData._courseModerationResource);
+  }
 
   if (resourceLinks.length > 0 || Boolean(formData.id)) {
     fd.append("resources", JSON.stringify(resourceLinks));
@@ -798,3 +840,106 @@ export const deleteVideoApi = async (videoId) => {
     method: "DELETE",
   });
 };
+
+export const syncCourseModerationStateApi = async ({
+  course,
+  chapters = [],
+  user = null,
+}) => {
+  if (!course?.id) return null;
+  const stats = computeLessonModerationStats(chapters);
+  const courseApproved =
+    String(course.approvalStatus || course.status || "").toLowerCase() === "approved";
+  const nextCourseStatus =
+    courseApproved && stats.approvedCount > 0 ? "published" : "draft";
+  const nextCourseResources = buildCourseResourcesWithModeration(
+    course.rawResources || course.resources || [],
+    stats
+  );
+  const updatedCourse = await updateInstructorCourseApi(
+    course.id,
+    {
+      status: nextCourseStatus,
+      resources: nextCourseResources,
+    },
+    user
+  );
+  return {
+    course: updatedCourse,
+    courseStatus: nextCourseStatus,
+    stats,
+  };
+};
+
+async function moderateVideoClientSide(
+  videoId,
+  targetStatus,
+  reason = "",
+  { lesson = null, course = null, chapters = [] } = {}
+) {
+  const sourceLesson = lesson || (await fetchVideoByIdApi(videoId));
+  const nextVideoResources = buildVideoResourcesWithModeration(
+    sourceLesson?.rawResources || sourceLesson?.resources || [],
+    targetStatus,
+    reason
+  );
+
+  const updatedVideo = await updateVideoApi(videoId, {
+    resources: nextVideoResources,
+  });
+
+  const nextChapters = (Array.isArray(chapters) ? chapters : []).map((ch) => ({
+    ...ch,
+    lessons: (ch.lessons || []).map((item) =>
+      item.id === updatedVideo.id
+        ? {
+            ...item,
+            approvalStatus: updatedVideo.approvalStatus,
+            rejectionReason: updatedVideo.rejectionReason,
+            rawResources: updatedVideo.rawResources,
+            resources: updatedVideo.resources,
+          }
+        : item
+    ),
+  }));
+
+  const fallbackChapters =
+    nextChapters.length > 0 ? nextChapters : [{ lessons: [updatedVideo] }];
+  const stats = computeLessonModerationStats(fallbackChapters);
+
+  let courseStatus = null;
+  let autoPublished = false;
+
+  if (course?.id) {
+    const courseApproved =
+      String(course.status || course.approvalStatus || "").toLowerCase() ===
+      "approved";
+    const wasPublished =
+      String(course.courseStatus || "").toLowerCase() === "published";
+    courseStatus = courseApproved && stats.approvedCount > 0 ? "published" : "draft";
+    autoPublished = !wasPublished && courseStatus === "published";
+
+    await updateInstructorCourseApi(course.id, {
+      status: courseStatus,
+      resources: buildCourseResourcesWithModeration(
+        course.rawResources || course.resources || [],
+        stats
+      ),
+    });
+  }
+
+  return {
+    video: updatedVideo,
+    courseStatus,
+    approvedLessonsCount: stats.approvedCount,
+    pendingLessonsCount: stats.pendingCount,
+    rejectedLessonsCount: stats.rejectedCount,
+    autoPublished,
+  };
+}
+
+export const approveVideoApi = async (videoId, options = {}) =>
+  moderateVideoClientSide(videoId, "approved", "", options);
+
+export const rejectVideoApi = async (videoId, reason = "", options = {}) =>
+  moderateVideoClientSide(videoId, "rejected", reason, options);

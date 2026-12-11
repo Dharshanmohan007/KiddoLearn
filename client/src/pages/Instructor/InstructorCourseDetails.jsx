@@ -4,10 +4,10 @@ import { toast } from "react-toastify";
 import {
   AlertCircle,
   BookOpen,
+  CheckCircle2,
+  Clock,
   Edit3,
-  Plus,
   RefreshCw,
-  Send,
   Trash2,
 } from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
@@ -32,12 +32,17 @@ import {
   formatDurationFromSeconds,
   normalizeApiVideo,
   parseDurationToSeconds,
+  syncCourseModerationStateApi,
   updateChapterApi,
   updateInstructorCourseApi,
   updateVideoApi,
 } from "../../services/instructorApiService";
 import {
-  getApprovalStatus,
+  buildCourseModerationMetaResource,
+  buildCourseResourcesWithModeration,
+  buildVideoResourcesWithModeration,
+} from "../../utils/lessonModerationHelpers";
+import {
   getLessonVideoUrl,
   isCourseApproved,
 } from "../../services/instructorCourseService";
@@ -140,7 +145,26 @@ export const InstructorCourseDetails = () => {
   }, [courseId, user]);
 
   const approved = isCourseApproved(course);
-  const statusKey = getApprovalStatus(course);
+
+  const lessonModerationStats = useMemo(() => {
+    let approvedCount = 0;
+    let pendingCount = 0;
+    let rejectedCount = 0;
+    chapters.forEach((ch) => {
+      (ch.lessons || []).forEach((lesson) => {
+        const st = String(lesson.approvalStatus || "pending").toLowerCase();
+        if (st === "approved") approvedCount += 1;
+        else if (st === "rejected") rejectedCount += 1;
+        else pendingCount += 1;
+      });
+    });
+    return { approvedCount, pendingCount, rejectedCount };
+  }, [chapters]);
+
+  const isCourseLivePublished =
+    approved &&
+    ((course?.courseStatus || course?.status) === "published" ||
+      lessonModerationStats.approvedCount > 0);
 
   const previewLessons = useMemo(() => {
     if (!course) return [];
@@ -185,8 +209,12 @@ export const InstructorCourseDetails = () => {
 
   const handleEditCourseSubmit = async (modalData) => {
     if (!course) return;
-    const nextStatus = approved ? course.status : "published";
-    const payload = buildCourseApiPayload(modalData, nextStatus);
+    const nextStatus = isCourseLivePublished ? "published" : "draft";
+    const metaResource = buildCourseModerationMetaResource(lessonModerationStats);
+    const payload = buildCourseApiPayload(
+      { ...modalData, _courseModerationResource: metaResource },
+      nextStatus
+    );
     const updated = await updateInstructorCourseApi(course.id, payload, user);
     setCourse((prev) => mergeUpdatedCourse(prev, updated));
     toast.success(`Updated "${updated?.title || modalData.heading}"!`);
@@ -194,25 +222,15 @@ export const InstructorCourseDetails = () => {
 
   const handleEditCourseDraft = async (modalData) => {
     if (!course) return;
-    const payload = buildCourseApiPayload(modalData, "draft");
+    const nextStatus = isCourseLivePublished ? "published" : "draft";
+    const metaResource = buildCourseModerationMetaResource(lessonModerationStats);
+    const payload = buildCourseApiPayload(
+      { ...modalData, _courseModerationResource: metaResource },
+      nextStatus
+    );
     const updated = await updateInstructorCourseApi(course.id, payload, user);
     setCourse((prev) => mergeUpdatedCourse(prev, updated));
-    toast.info(`Saved draft updates to "${updated?.title || modalData.heading}".`);
-  };
-
-  const handlePublishCourse = async () => {
-    if (!course) return;
-    try {
-      const updated = await updateInstructorCourseApi(
-        course.id,
-        { status: "published" },
-        user
-      );
-      setCourse(updated);
-      toast.success(`Published "${updated?.title || course.title}"!`);
-    } catch (err) {
-      toast.error(err?.message || "Failed to publish course.");
-    }
+    toast.info(`Saved updates to "${updated?.title || modalData.heading}".`);
   };
 
   const handleDeleteCourse = async () => {
@@ -354,14 +372,14 @@ export const InstructorCourseDetails = () => {
   const handleDeleteChapter = async (chapter) => {
     try {
       await deleteChapterApi(chapter.id);
-      setChapters((prev) =>
-        prev
-          .filter((ch) => ch.id !== chapter.id)
-          .map((ch, idx) => ({
-            ...ch,
-            number: String(idx + 1).padStart(2, "0"),
-          }))
-      );
+      const nextChapters = chapters
+        .filter((ch) => ch.id !== chapter.id)
+        .map((ch, idx) => ({
+          ...ch,
+          number: String(idx + 1).padStart(2, "0"),
+        }));
+      setChapters(nextChapters);
+      syncCoursePublishStateFromChapters(nextChapters);
       toast.success(`Removed chapter "${chapter.title}"`);
     } catch (err) {
       toast.error(err?.message || "Failed to delete chapter.");
@@ -412,6 +430,8 @@ export const InstructorCourseDetails = () => {
       videoPublicId: lesson.video?.publicId || "",
       resourceUrl: lesson.resources?.[0]?.url || "",
       fileSize: lesson.fileSize || "",
+      approvalStatus: lesson.approvalStatus || "pending",
+      rejectionReason: lesson.rejectionReason || "",
     });
 
     try {
@@ -449,30 +469,87 @@ export const InstructorCourseDetails = () => {
     return null;
   };
 
+  const syncCoursePublishStateFromChapters = (nextChapters) => {
+    const hasApprovedLesson = nextChapters.some((ch) =>
+      (ch.lessons || []).some(
+        (l) => String(l.approvalStatus || "pending").toLowerCase() === "approved"
+      )
+    );
+    const nextPublishStatus = approved && hasApprovedLesson ? "published" : "draft";
+    const approvedCount = nextChapters.reduce(
+      (sum, ch) =>
+        sum +
+        (ch.lessons || []).filter(
+          (l) => String(l.approvalStatus || "pending").toLowerCase() === "approved"
+        ).length,
+      0
+    );
+    const pendingCount = nextChapters.reduce(
+      (sum, ch) =>
+        sum +
+        (ch.lessons || []).filter(
+          (l) => String(l.approvalStatus || "pending").toLowerCase() === "pending"
+        ).length,
+      0
+    );
+    const rejectedCount = nextChapters.reduce(
+      (sum, ch) =>
+        sum +
+        (ch.lessons || []).filter(
+          (l) => String(l.approvalStatus || "pending").toLowerCase() === "rejected"
+        ).length,
+      0
+    );
+
+    const courseSnapshot = course
+      ? {
+          ...course,
+          status: nextPublishStatus,
+          courseStatus: nextPublishStatus,
+          approvedVideosCount: approvedCount,
+          pendingVideosCount: pendingCount,
+          rejectedVideosCount: rejectedCount,
+          rawResources: buildCourseResourcesWithModeration(
+            course.rawResources || course.resources || [],
+            { approvedCount, pendingCount, rejectedCount }
+          ),
+        }
+      : course;
+
+    setCourse(courseSnapshot);
+    if (course?.id) {
+      syncCourseModerationStateApi({
+        course: courseSnapshot,
+        chapters: nextChapters,
+        user,
+      }).catch(() => {});
+    }
+  };
+
   const syncUploadedChapterVideos = async (targetChapterId, targetChapterIdx, fallbackVideo) => {
     try {
       const videos = await fetchVideosByChapterApi(targetChapterId);
-      setChapters((prev) =>
-        prev.map((ch, idx) =>
-          idx === targetChapterIdx ? { ...ch, lessons: videos } : ch
-        )
+      const nextChapters = chapters.map((ch, idx) =>
+        idx === targetChapterIdx ? { ...ch, lessons: videos } : ch
       );
+      setChapters(nextChapters);
+      syncCoursePublishStateFromChapters(nextChapters);
     } catch {
       if (fallbackVideo) {
         const normalized = normalizeApiVideo(fallbackVideo, 0, targetChapterId);
-        setChapters((prev) =>
-          prev.map((ch, idx) => {
-            if (idx !== targetChapterIdx) return ch;
-            const existing = ch.lessons || [];
-            const exists = existing.some((l) => l.id === normalized.id);
-            return {
-              ...ch,
-              lessons: exists
-                ? existing.map((l) => (l.id === normalized.id ? normalized : l))
-                : [...existing, normalized],
-            };
-          })
-        );
+        const nextChapters = chapters.map((ch, idx) => {
+          if (idx !== targetChapterIdx) return ch;
+          const existing = ch.lessons || [];
+          const exists = existing.some((l) => l.id === normalized.id);
+          return {
+            ...ch,
+            lessons: exists
+              ? existing.map((l) => (l.id === normalized.id ? normalized : l))
+              : [...existing, normalized],
+          };
+        });
+        setChapters(nextChapters);
+        syncCoursePublishStateFromChapters(nextChapters);
       }
     }
   };
@@ -481,7 +558,30 @@ export const InstructorCourseDetails = () => {
     if (!lessonDialog) return;
     const saved = uploadResult?.video;
     const savedId = saved?._id || saved?.id || lessonDialog.id;
-    await syncUploadedChapterVideos(lessonDialog.chapterId, lessonDialog.chapterIdx, saved);
+    let updatedVideoPayload = saved;
+    if (savedId) {
+      const cleanResourceUrl = String(lessonDialog.resourceUrl || "").trim();
+      const baseResources = cleanResourceUrl
+        ? [
+            {
+              url: cleanResourceUrl,
+              publicId: buildMediaPublicId(cleanResourceUrl, "videos/res"),
+            },
+          ]
+        : [];
+      try {
+        updatedVideoPayload = await updateVideoApi(savedId, {
+          resources: buildVideoResourcesWithModeration(baseResources, "pending", ""),
+        });
+      } catch {
+        // Keep uploaded video record if metadata patch fails
+      }
+    }
+    await syncUploadedChapterVideos(
+      lessonDialog.chapterId,
+      lessonDialog.chapterIdx,
+      updatedVideoPayload
+    );
 
     setLessonDialog((prev) =>
       prev
@@ -489,6 +589,8 @@ export const InstructorCourseDetails = () => {
             ...prev,
             mode: savedId ? "edit" : prev.mode,
             id: savedId || prev.id,
+            approvalStatus: "pending",
+            rejectionReason: "",
             videoName: saved?.videoName || saved?.heading || prev.title,
             videoUrl: saved?.video?.url || prev.videoUrl,
           }
@@ -498,18 +600,18 @@ export const InstructorCourseDetails = () => {
 
   const handleLessonVideoDeleted = (deletedVideoId) => {
     if (!lessonDialog) return;
-    setChapters((prev) =>
-      prev.map((ch, idx) => {
-        if (idx !== lessonDialog.chapterIdx) return ch;
-        const nextLessons = (ch.lessons || [])
-          .filter((l) => l.id !== deletedVideoId)
-          .map((l, lIdx) => ({
-            ...l,
-            number: String(lIdx + 1).padStart(2, "0"),
-          }));
-        return { ...ch, lessons: nextLessons };
-      })
-    );
+    const nextChapters = chapters.map((ch, idx) => {
+      if (idx !== lessonDialog.chapterIdx) return ch;
+      const nextLessons = (ch.lessons || [])
+        .filter((l) => l.id !== deletedVideoId)
+        .map((l, lIdx) => ({
+          ...l,
+          number: String(lIdx + 1).padStart(2, "0"),
+        }));
+      return { ...ch, lessons: nextLessons };
+    });
+    setChapters(nextChapters);
+    syncCoursePublishStateFromChapters(nextChapters);
     setLessonDialog((prev) =>
       prev
         ? {
@@ -562,13 +664,16 @@ export const InstructorCourseDetails = () => {
         if (!result) return;
 
         const savedId = result?.video?._id || result?.video?.id;
-        if (cleanResourceUrl && savedId) {
-          await updateVideoApi(savedId, { resources });
+        let savedPayload = result?.video;
+        if (savedId) {
+          savedPayload = await updateVideoApi(savedId, {
+            resources: buildVideoResourcesWithModeration(resources, "pending", ""),
+          });
         }
         await syncUploadedChapterVideos(
           lessonDialog.chapterId,
           lessonDialog.chapterIdx,
-          result?.video
+          savedPayload
         );
         setLessonDialog(null);
         return;
@@ -578,24 +683,28 @@ export const InstructorCourseDetails = () => {
         const patchPayload = {
           heading: cleanTitle,
           description: cleanDescription,
-          resources,
+          resources: buildVideoResourcesWithModeration(
+            resources,
+            lessonDialog.approvalStatus || "pending",
+            lessonDialog.rejectionReason || ""
+          ),
           duration: durationSeconds,
           order: lessonDialog.order,
         };
 
         const updated = await updateVideoApi(lessonDialog.id, patchPayload);
-        setChapters((prev) =>
-          prev.map((ch, idx) =>
-            idx === lessonDialog.chapterIdx
-              ? {
-                  ...ch,
-                  lessons: (ch.lessons || []).map((l, lIdx) =>
-                    lIdx === lessonDialog.lessonIdx ? updated : l
-                  ),
-                }
-              : ch
-          )
+        const nextChapters = chapters.map((ch, idx) =>
+          idx === lessonDialog.chapterIdx
+            ? {
+                ...ch,
+                lessons: (ch.lessons || []).map((l, lIdx) =>
+                  lIdx === lessonDialog.lessonIdx ? updated : l
+                ),
+              }
+            : ch
         );
+        setChapters(nextChapters);
+        syncCoursePublishStateFromChapters(nextChapters);
         toast.success(`Updated lesson "${updated.title}"!`);
         setLessonDialog(null);
         return;
@@ -612,18 +721,18 @@ export const InstructorCourseDetails = () => {
   const handleDeleteLesson = async (chapter, chapterIdx, lesson) => {
     try {
       await deleteInstructorVideo(lesson.id);
-      setChapters((prev) =>
-        prev.map((ch, idx) => {
-          if (idx !== chapterIdx) return ch;
-          const nextLessons = (ch.lessons || [])
-            .filter((l) => l.id !== lesson.id)
-            .map((l, lIdx) => ({
-              ...l,
-              number: String(lIdx + 1).padStart(2, "0"),
-            }));
-          return { ...ch, lessons: nextLessons };
-        })
-      );
+      const nextChapters = chapters.map((ch, idx) => {
+        if (idx !== chapterIdx) return ch;
+        const nextLessons = (ch.lessons || [])
+          .filter((l) => l.id !== lesson.id)
+          .map((l, lIdx) => ({
+            ...l,
+            number: String(lIdx + 1).padStart(2, "0"),
+          }));
+        return { ...ch, lessons: nextLessons };
+      });
+      setChapters(nextChapters);
+      syncCoursePublishStateFromChapters(nextChapters);
       toast.success(`Removed lesson "${lesson.title}"`);
     } catch (err) {
       toast.error(err?.message || "Failed to delete lesson.");
@@ -660,18 +769,23 @@ export const InstructorCourseDetails = () => {
 
           {course && (
             <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-              {(statusKey === "draft" || statusKey === "rejected") && (
-                <button
-                  type="button"
-                  onClick={handlePublishCourse}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  Publish Course
-                </button>
+              {approved && (
+                isCourseLivePublished ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Published • Live to Students
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
+                    <Clock className="h-3.5 w-3.5 text-amber-600" />
+                    {lessonModerationStats.pendingCount > 0
+                      ? "Lessons Pending Admin Approval"
+                      : "Auto-publishes when 1st lesson is approved"}
+                  </span>
+                )
               )}
 
-              {approved && (
+              {/* {approved && (
                 <button
                   type="button"
                   onClick={() => handleOpenAddLesson(chapters[0], 0)}
@@ -680,7 +794,7 @@ export const InstructorCourseDetails = () => {
                   <Plus className="h-3.5 w-3.5 text-[#f0440a]" />
                   Add Lesson Video
                 </button>
-              )}
+              )} */}
 
               <button
                 type="button"
@@ -756,6 +870,7 @@ export const InstructorCourseDetails = () => {
                 chapters={chapters}
                 editable={approved}
                 canEditVideos={approved}
+                showLessonStatusTabs={true}
                 approvalPendingMessage={
                   !approved
                     ? "Chapters will enable after admin approval of course"

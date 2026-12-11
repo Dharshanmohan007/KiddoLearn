@@ -178,10 +178,12 @@ export const InstructorCourses = () => {
   }, [user]);
 
   const handleCreateCourseSubmit = async (modalData) => {
-    const payload = buildCourseApiPayload(modalData, "published");
+    const payload = buildCourseApiPayload(modalData, "draft");
     const created = await createInstructorCourseApi(payload, user);
     setAllCourses((prev) => (created ? [created, ...prev] : prev));
-    toast.success(`"${created?.title || modalData.heading}" created successfully!`);
+    toast.success(
+      `"${created?.title || modalData.heading}" created and submitted for admin approval.`
+    );
   };
 
   const handleSaveCourseDraft = async (modalData) => {

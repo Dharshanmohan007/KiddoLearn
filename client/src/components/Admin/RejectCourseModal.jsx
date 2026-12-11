@@ -1,24 +1,17 @@
-import React, { useEffect, useState } from "react";
+import { useState } from "react";
 import { X, XCircle } from "lucide-react";
 
-export default function RejectCourseModal({
-  open,
+function RejectCourseModalInner({
   courseTitle = "",
+  heading = "Reject Course",
+  confirmLabel = "Confirm Reject",
+  placeholder = "Explain why this course is being rejected (e.g. incomplete syllabus, blurry thumbnail, audio quality)...",
   loading = false,
   onClose,
   onConfirm,
 }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (open) {
-      setReason("");
-      setError("");
-    }
-  }, [open]);
-
-  if (!open) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -35,7 +28,7 @@ export default function RejectCourseModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label="Reject course"
+      aria-label={heading}
     >
       <button
         type="button"
@@ -55,7 +48,7 @@ export default function RejectCourseModal({
             </span>
             <div>
               <h2 className="headfont text-base font-bold text-slate-900">
-                Reject Course
+                {heading}
               </h2>
               {courseTitle && (
                 <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">
@@ -90,7 +83,7 @@ export default function RejectCourseModal({
               setReason(e.target.value);
               if (error) setError("");
             }}
-            placeholder="Explain why this course is being rejected (e.g. incomplete syllabus, blurry thumbnail, audio quality)..."
+            placeholder={placeholder}
             className="mt-1.5 w-full resize-none rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs text-slate-800 placeholder-slate-400 outline-none transition focus:border-[#f0440a] focus:bg-white sm:text-sm"
           />
           {error && (
@@ -113,10 +106,36 @@ export default function RejectCourseModal({
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-red-700 disabled:opacity-50"
           >
             <XCircle className="h-3.5 w-3.5" />
-            {loading ? "Rejecting..." : "Confirm Reject"}
+            {loading ? "Rejecting..." : confirmLabel}
           </button>
         </div>
       </form>
     </div>
+  );
+}
+
+export default function RejectCourseModal({
+  open,
+  courseTitle = "",
+  heading = "Reject Course",
+  confirmLabel = "Confirm Reject",
+  placeholder,
+  loading = false,
+  onClose,
+  onConfirm,
+}) {
+  if (!open) return null;
+
+  return (
+    <RejectCourseModalInner
+      key={`${heading}-${courseTitle}`}
+      courseTitle={courseTitle}
+      heading={heading}
+      confirmLabel={confirmLabel}
+      placeholder={placeholder}
+      loading={loading}
+      onClose={onClose}
+      onConfirm={onConfirm}
+    />
   );
 }
