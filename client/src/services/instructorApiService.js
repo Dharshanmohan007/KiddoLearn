@@ -501,9 +501,15 @@ export const buildCourseApiPayload = (formData, status = "published") => {
     String(Number.isFinite(numericPrice) && numericPrice >= 0 ? numericPrice : 0)
   );
 
-  fd.append("captions", String(Boolean(formData.captions)));
-  fd.append("certification", String(Boolean(formData.certification)));
-  fd.append("appSupport", String(Boolean(formData.appSupport)));
+  if (formData.captions !== undefined) {
+    fd.append("captions", String(Boolean(formData.captions)));
+  }
+  if (formData.certification !== undefined) {
+    fd.append("certification", String(Boolean(formData.certification)));
+  }
+  if (formData.appSupport !== undefined) {
+    fd.append("appSupport", String(Boolean(formData.appSupport)));
+  }
   fd.append("status", status);
 
   if (typeof File !== "undefined" && formData.thumbnail instanceof File) {

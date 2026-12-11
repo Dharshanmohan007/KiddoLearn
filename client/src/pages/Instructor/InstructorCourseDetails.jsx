@@ -5,7 +5,6 @@ import {
   AlertCircle,
   BookOpen,
   Edit3,
-  Lock,
   Plus,
   RefreshCw,
   Send,
@@ -233,6 +232,10 @@ export const InstructorCourseDetails = () => {
 
   // Chapter Handlers (POST/GET/PATCH/DELETE /lessons)
   const handleOpenAddChapter = () => {
+    if (!approved) {
+      toast.info("Admin approval is required before creating chapters.");
+      return;
+    }
     setChapterDialog({
       mode: "add",
       id: "",
@@ -668,7 +671,7 @@ export const InstructorCourseDetails = () => {
                 </button>
               )}
 
-              {approved ? (
+              {approved && (
                 <button
                   type="button"
                   onClick={() => handleOpenAddLesson(chapters[0], 0)}
@@ -677,11 +680,6 @@ export const InstructorCourseDetails = () => {
                   <Plus className="h-3.5 w-3.5 text-[#f0440a]" />
                   Add Lesson Video
                 </button>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700">
-                  <Lock className="h-3.5 w-3.5" />
-                  Publish to add videos
-                </span>
               )}
 
               <button
@@ -756,8 +754,18 @@ export const InstructorCourseDetails = () => {
               <CourseCurriculumSection
                 course={course}
                 chapters={chapters}
-                editable
+                editable={approved}
                 canEditVideos={approved}
+                approvalPendingMessage={
+                  !approved
+                    ? "Chapters will enable after admin approval of course"
+                    : ""
+                }
+                emptyChaptersMessage={
+                  !approved
+                    ? "Chapters will enable after admin approval of course."
+                    : ""
+                }
                 onAddChapter={handleOpenAddChapter}
                 onEditChapter={handleOpenEditChapter}
                 onDeleteChapter={handleDeleteChapter}

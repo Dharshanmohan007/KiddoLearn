@@ -3,10 +3,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
   Edit3,
   Lock,
-  PauseCircle,
   Play,
   Plus,
   Trash2,
@@ -19,6 +17,8 @@ export default function CourseCurriculumSection({
   onPlayLesson,
   editable = false,
   canEditVideos = true,
+  emptyChaptersMessage = "",
+  approvalPendingMessage = "",
   onAddChapter,
   onEditChapter,
   onDeleteChapter,
@@ -97,7 +97,7 @@ export default function CourseCurriculumSection({
             </span>
           )}
 
-          {editable && (
+          {editable ? (
             <button
               type="button"
               onClick={onAddChapter}
@@ -106,6 +106,13 @@ export default function CourseCurriculumSection({
               <Plus className="h-3.5 w-3.5" />
               Add Chapter
             </button>
+          ) : (
+            approvalPendingMessage && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-800">
+                <Lock className="h-3 w-3 shrink-0 text-amber-600" />
+                {approvalPendingMessage}
+              </span>
+            )
           )}
         </div>
 
@@ -171,9 +178,10 @@ export default function CourseCurriculumSection({
               No chapters added yet
             </p>
             <p className="mt-1 text-[11px] text-slate-500">
-              {editable
-                ? "Click Add Chapter above to create your first module and price."
-                : "Course chapters will appear here once added."}
+              {emptyChaptersMessage ||
+                (editable
+                  ? "Click Add Chapter above to create your first module and price."
+                  : "Course chapters will appear here once added.")}
             </p>
           </div>
         ) : (
@@ -317,26 +325,8 @@ export default function CourseCurriculumSection({
                             userWatchState?.lessonTimestamps?.[lesson.id];
                           const hasStoppedTime =
                             stopInfo && Number(stopInfo.stoppedAt) > 0;
-                          const stoppedLabel = hasStoppedTime
-                            ? userWatchState.formatStoppedTimestamp(
-                                stopInfo.stoppedAt
-                              )
-                            : "";
-                          const whenLabel = hasStoppedTime
-                            ? userWatchState.formatLastWatchedTime(
-                                stopInfo.updatedAt
-                              )
-                            : "";
-                          const pct =
-                            hasStoppedTime && stopInfo.duration > 0
-                              ? Math.min(
-                                  100,
-                                  Math.round(
-                                    (stopInfo.stoppedAt / stopInfo.duration) *
-                                      100
-                                  )
-                                )
-                              : 0;
+                          const showContinueBorder =
+                            !isWatched && (isCurrent || hasStoppedTime);
 
                           const isLockedForPurchase =
                             Boolean(purchaseState) &&
@@ -350,10 +340,10 @@ export default function CourseCurriculumSection({
                             <li
                               key={lesson.id}
                               className={`relative transition-colors ${
-                                isWatched
+                                showContinueBorder
                                   ? "bg-[#fff6f2]/90 before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-[4px] before:bg-[#f0440a]"
                                   : isCurrent
-                                    ? "bg-indigo-50/70"
+                                    ? "bg-slate-50/80"
                                     : "hover:bg-slate-50"
                               }`}
                             >
@@ -378,7 +368,7 @@ export default function CourseCurriculumSection({
                                         isCurrent
                                           ? "bg-[#f0440a] text-white shadow-xs"
                                           : isWatched
-                                            ? "bg-[#f0440a]/15 text-[#f0440a]"
+                                            ? "bg-emerald-500/15 text-emerald-700"
                                             : isAccessible
                                               ? "bg-indigo-50 text-[#f0440a]"
                                               : "bg-slate-100 text-slate-400"
@@ -407,22 +397,6 @@ export default function CourseCurriculumSection({
                                       <p className="truncate text-xs font-semibold text-slate-800 sm:text-sm">
                                         {lesson.title}
                                       </p>
-
-                                      {/* Stopped Timing Badge for User */}
-                                      {hasStoppedTime && (
-                                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-[#f0440a]">
-                                            <PauseCircle className="h-3 w-3" />
-                                            Stopped at {stoppedLabel}
-                                          </span>
-                                          {whenLabel && (
-                                            <span className="inline-flex items-center gap-1 text-[10px] text-slate-400">
-                                              <Clock className="h-2.5 w-2.5" />
-                                              {whenLabel}
-                                            </span>
-                                          )}
-                                        </div>
-                                      )}
                                     </div>
                                   </div>
 
@@ -445,20 +419,34 @@ export default function CourseCurriculumSection({
                                 </button>
 
                                 {userWatchState?.onToggleWatched &&
-                                  !isLockedForPurchase && (
+                                  !isLockedForPurchase ? (
                                   <button
                                     type="button"
                                     onClick={(e) =>
                                       userWatchState.onToggleWatched(e, lesson)
                                     }
-                                    className={`mr-3 shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
+                                    className={`mr-3 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold transition ${
                                       isWatched
-                                        ? "bg-[#f0440a]/12 text-[#f0440a] hover:bg-[#f0440a]/20"
+                                        ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25"
                                         : "bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-[#f0440a]"
                                     }`}
                                   >
-                                    {isWatched ? "Watched" : "Mark Done"}
+                                    {isWatched && (
+                                      <CheckCircle2 className="h-3 w-3" />
+                                    )}
+                                    <span>
+                                      {isWatched ? "Completed" : "Mark Done"}
+                                    </span>
                                   </button>
+                                ) : (
+                                  userWatchState &&
+                                  !isLockedForPurchase &&
+                                  isWatched && (
+                                    <span className="mr-3 inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-bold text-emerald-700">
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      Completed
+                                    </span>
+                                  )
                                 )}
 
                                 {editable && (
@@ -497,15 +485,6 @@ export default function CourseCurriculumSection({
                                   </div>
                                 )}
                               </div>
-
-                              {pct > 0 && (
-                                <div className="mx-4 mb-2 h-1 overflow-hidden rounded-full bg-slate-100">
-                                  <div
-                                    className="h-full rounded-full bg-[#f0440a]"
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
-                              )}
                             </li>
                           );
                         })}

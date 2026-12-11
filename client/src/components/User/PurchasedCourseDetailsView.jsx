@@ -60,7 +60,6 @@ export default function PurchasedCourseDetailsView({
   onOpenFeedback,
 }) {
   const [activeNoteTab, setActiveNoteTab] = useState("notes");
-  const [showInstructorBio, setShowInstructorBio] = useState(false);
 
   const normalized = normalizeCourseForDetails(course);
   if (!normalized) return null;
@@ -185,7 +184,7 @@ export default function PurchasedCourseDetailsView({
                   }`}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  {isLessonWatched ? "Watched" : "Mark Completed"}
+                  {isLessonWatched ? "Completed" : "Mark Completed"}
                 </button>
               </div>
             )}
@@ -225,28 +224,7 @@ export default function PurchasedCourseDetailsView({
                 </p>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setShowInstructorBio((prev) => !prev)}
-              className="cursor-pointer rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-[#f0440a]/40 hover:text-[#f0440a]"
-            >
-              {showInstructorBio ? "Hide Bio" : "View Profile"}
-            </button>
           </div>
-
-          {showInstructorBio && (
-            <div className="mt-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 text-xs text-slate-600">
-              <p className="font-semibold text-slate-800">
-                {normalized.instructorObj?.experience ||
-                  "Experienced Subject Educator"}
-              </p>
-              <p className="mt-1 leading-relaxed">
-                {normalized.instructorObj?.bio ||
-                  "Focused on visual clarity, structured chapter walkthroughs, and steady practice mastery."}
-              </p>
-            </div>
-          )}
 
           {/* Lesson Notes / Resources Tab Bar */}
           <div className="mt-5 flex items-center gap-4 border-b border-slate-200">

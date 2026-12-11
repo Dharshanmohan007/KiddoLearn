@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
-import { AlertCircle, BookOpen, Clock, Plus, RefreshCw, Search } from "lucide-react";
+import {
+  AlertCircle,
+  BookOpen,
+  ChevronDown,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
 import CreateCourseModal from "../../components/Instructor/CreateCourseModal";
 import CourseCard from "../../components/User/CourseCard";
@@ -13,29 +22,120 @@ import {
 } from "../../services/instructorApiService";
 import { getApprovalStatus } from "../../services/instructorCourseService";
 
-const FILTER_TABS = [
-  { id: "all", label: "All" },
-  { id: "Mathematics", label: "Maths" },
-  { id: "Science", label: "Science" },
-  { id: "English", label: "English" },
-  { id: "Coding & Logic", label: "Coding & Logic" },
+const DEFAULT_INSTRUCTOR_FILTERS = {
+  eduLevel: "all",
+  board: "all",
+  specialization: "all",
+  skillLevel: "all",
+  status: "all",
+};
+
+const BASE_EDU_LEVEL_OPTIONS = [
+  "Pre-KG",
+  "1st Standard",
+  "2nd Standard",
+  "3rd Standard",
+  "4th Standard",
+  "5th Standard",
+  "6th Standard",
+  "7th Standard",
+  "8th Standard",
+  "9th Standard",
+  "10th Standard",
+  "11th Standard",
+  "12th Standard",
+  "UG",
+  "PG",
+  "PhD",
 ];
 
-const matchesCategoryTab = (course, tabId) => {
-  if (tabId === "all") return true;
-  const spec = String(course.specialization || course.category || "").toLowerCase();
-  if (tabId === "Mathematics") {
-    return spec === "mathematics" || spec === "maths";
-  }
-  return spec === tabId.toLowerCase();
+const BASE_BOARD_OPTIONS = [
+  "State Board",
+  "CBSE",
+  "ICSE",
+  "Competitive",
+  "General",
+];
+
+const BASE_SPECIALIZATION_OPTIONS = [
+  "Mathematics",
+  "Science",
+  "English",
+  "Coding & Logic",
+  "Physics",
+  "Chemistry",
+  "Biology",
+  "Computer Science",
+  "General",
+];
+
+const BASE_SKILL_LEVEL_OPTIONS = [
+  "All Levels",
+  "Beginner",
+  "Intermediate",
+  "Advanced",
+];
+
+const COURSE_STATUS_OPTIONS = [
+  { value: "all", label: "All Status" },
+  { value: "approved", label: "Approved" },
+  { value: "pending", label: "Pending" },
+  { value: "rejected", label: "Rejected" },
+];
+
+const buildUniqueFilterOptions = (baseList, dynamicValues, allLabel) => {
+  const seen = new Set();
+  const options = [{ value: "all", label: allLabel }];
+  [...baseList, ...dynamicValues].forEach((val) => {
+    const clean = String(val || "").trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    options.push({ value: clean, label: clean });
+  });
+  return options;
 };
+
+function FilterDropdown({ label, value, options, onChange, isActive }) {
+  return (
+    <div className="relative shrink-0">
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`h-9 cursor-pointer appearance-none rounded-xl border pl-3 pr-8 text-xs font-semibold outline-none transition ${
+          isActive
+            ? "border-[#f0440a]/45 bg-[#fff6f2] text-[#f0440a]"
+            : "border-slate-200 bg-slate-50/70 text-slate-700 hover:border-[#f0440a]/40 hover:bg-white"
+        } focus:border-[#f0440a] focus:ring-2 focus:ring-[#f0440a]/15`}
+      >
+        {options.map((opt) => (
+          <option
+            key={opt.value}
+            value={opt.value}
+            className="bg-white text-slate-800"
+          >
+            {opt.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDown
+        className={`pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${
+          isActive ? "text-[#f0440a]" : "text-slate-400"
+        }`}
+        aria-hidden="true"
+      />
+    </div>
+  );
+}
 
 export const InstructorCourses = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [filters, setFilters] = useState(DEFAULT_INSTRUCTOR_FILTERS);
   const [allCourses, setAllCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -77,13 +177,6 @@ export const InstructorCourses = () => {
     };
   }, [user]);
 
-  const pendingApprovalCount = useMemo(
-    () =>
-      allCourses.filter((course) => getApprovalStatus(course) === "pending")
-        .length,
-    [allCourses]
-  );
-
   const handleCreateCourseSubmit = async (modalData) => {
     const payload = buildCourseApiPayload(modalData, "published");
     const created = await createInstructorCourseApi(payload, user);
@@ -98,42 +191,121 @@ export const InstructorCourses = () => {
     toast.info(`Saved "${created?.title || modalData.heading}" as draft.`);
   };
 
-  const searchFilteredPool = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    return allCourses.filter((course) => {
-      if (!query) return true;
-      return [
-        course.title,
-        course.description,
-        course.eduLevel,
-        course.eduCategory,
-        course.specialization,
-        course.category,
-        course.instructor?.name,
-      ]
-        .filter(Boolean)
-        .some((val) => String(val).toLowerCase().includes(query));
-    });
-  }, [allCourses, searchQuery]);
+  const eduLevelOptions = useMemo(
+    () =>
+      buildUniqueFilterOptions(
+        BASE_EDU_LEVEL_OPTIONS,
+        allCourses.map((c) => c.eduLevel || c.gradeLabel || c.level),
+        "All Education Levels"
+      ),
+    [allCourses]
+  );
 
-  const categoryCounts = useMemo(() => {
-    const counts = { all: searchFilteredPool.length };
-    FILTER_TABS.forEach((tab) => {
-      if (tab.id !== "all") {
-        counts[tab.id] = searchFilteredPool.filter((course) =>
-          matchesCategoryTab(course, tab.id)
-        ).length;
-      }
-    });
-    return counts;
-  }, [searchFilteredPool]);
+  const boardOptions = useMemo(
+    () =>
+      buildUniqueFilterOptions(
+        BASE_BOARD_OPTIONS,
+        allCourses.map((c) => c.board || c.eduCategory),
+        "All Boards"
+      ),
+    [allCourses]
+  );
+
+  const specializationOptions = useMemo(
+    () =>
+      buildUniqueFilterOptions(
+        BASE_SPECIALIZATION_OPTIONS,
+        allCourses.map((c) => c.specialization || c.category),
+        "All Specializations"
+      ),
+    [allCourses]
+  );
+
+  const skillLevelOptions = useMemo(
+    () =>
+      buildUniqueFilterOptions(
+        BASE_SKILL_LEVEL_OPTIONS,
+        allCourses.map((c) => c.skillLevel),
+        "All Skill Levels"
+      ),
+    [allCourses]
+  );
+
+  const hasActiveFilters =
+    filters.eduLevel !== "all" ||
+    filters.board !== "all" ||
+    filters.specialization !== "all" ||
+    filters.skillLevel !== "all" ||
+    filters.status !== "all" ||
+    searchQuery.trim().length > 0;
+
+  const updateFilter = (key, value) => {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const resetAllFilters = () => {
+    setSearchQuery("");
+    setFilters(DEFAULT_INSTRUCTOR_FILTERS);
+  };
 
   const filteredCourses = useMemo(() => {
-    if (categoryFilter === "all") return searchFilteredPool;
-    return searchFilteredPool.filter((course) =>
-      matchesCategoryTab(course, categoryFilter)
-    );
-  }, [searchFilteredPool, categoryFilter]);
+    const query = searchQuery.trim().toLowerCase();
+    return allCourses.filter((course) => {
+      if (query) {
+        const matchesQuery = [
+          course.title,
+          course.description,
+          course.eduLevel,
+          course.gradeLabel,
+          course.board,
+          course.eduCategory,
+          course.specialization,
+          course.category,
+          course.skillLevel,
+          course.instructor?.name,
+        ]
+          .filter(Boolean)
+          .some((val) => String(val).toLowerCase().includes(query));
+        if (!matchesQuery) return false;
+      }
+
+      if (filters.eduLevel !== "all") {
+        const courseEduLevel = String(
+          course.eduLevel || course.gradeLabel || course.level || ""
+        ).toLowerCase();
+        if (courseEduLevel !== filters.eduLevel.toLowerCase()) return false;
+      }
+
+      if (filters.board !== "all") {
+        const courseBoard = String(
+          course.board || course.eduCategory || ""
+        ).toLowerCase();
+        if (courseBoard !== filters.board.toLowerCase()) return false;
+      }
+
+      if (filters.specialization !== "all") {
+        const courseSpec = String(
+          course.specialization || course.category || ""
+        ).toLowerCase();
+        const targetSpec = filters.specialization.toLowerCase();
+        const isMathMatch =
+          (targetSpec === "mathematics" || targetSpec === "maths") &&
+          (courseSpec === "mathematics" || courseSpec === "maths");
+        if (!isMathMatch && courseSpec !== targetSpec) return false;
+      }
+
+      if (filters.skillLevel !== "all") {
+        const courseSkill = String(course.skillLevel || "").toLowerCase();
+        if (courseSkill !== filters.skillLevel.toLowerCase()) return false;
+      }
+
+      if (filters.status !== "all") {
+        if (getApprovalStatus(course) !== filters.status) return false;
+      }
+
+      return true;
+    });
+  }, [allCourses, searchQuery, filters]);
 
   const handleOpenCourseDetails = (course) => {
     navigate(`/instructor/courses/${course.id}`, {
@@ -170,22 +342,9 @@ export const InstructorCourses = () => {
               </button>
             </div>
 
-            {pendingApprovalCount > 0 && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-800">
-                <span className="inline-flex items-center gap-1.5 font-medium">
-                  <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  {pendingApprovalCount}{" "}
-                  {pendingApprovalCount === 1
-                    ? "course is awaiting Admin approval"
-                    : "courses are awaiting Admin approval"}{" "}
-                  before lesson videos can be uploaded.
-                </span>
-              </div>
-            )}
-
-            {/* Row 2: Search (left) & Category Filter Tabs (right) */}
-            <div className="flex w-full flex-col justify-between gap-2.5 md:flex-row md:items-center">
-              <div className="relative min-w-0 flex-1 md:max-w-sm">
+            {/* Row 2: Search (left) & Dropdown Filters (right) */}
+            <div className="flex w-full flex-col justify-between gap-2.5 xl:flex-row xl:items-center">
+              <div className="relative min-w-0 flex-1 xl:max-w-sm">
                 <Search
                   className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
                   aria-hidden="true"
@@ -196,37 +355,66 @@ export const InstructorCourses = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   aria-label="Filter uploaded courses"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-1.5 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-[#f0440a] focus:bg-white"
+                  className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-9 pr-3 text-sm text-slate-800 placeholder-slate-400 outline-none transition focus:border-[#f0440a] focus:bg-white"
                 />
               </div>
 
-              <div className="flex max-w-full items-center overflow-x-auto rounded-lg bg-slate-100 p-1">
-                {FILTER_TABS.map((tab) => {
-                  const isActive = categoryFilter === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setCategoryFilter(tab.id)}
-                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all sm:px-3 ${
-                        isActive
-                          ? "bg-white text-slate-900 shadow-sm"
-                          : "text-slate-500 hover:text-slate-900"
-                      }`}
-                    >
-                      <span>{tab.label}</span>
-                      <span
-                        className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-bold ${
-                          isActive
-                            ? "bg-indigo-50 text-[#f0440a]"
-                            : "bg-slate-200/80 text-slate-600"
-                        }`}
-                      >
-                        {categoryCounts[tab.id] ?? 0}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="hidden items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 sm:inline-flex">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#f0440a]" />
+                  Filters
+                </span>
+
+                <FilterDropdown
+                  label="Filter by Education Level"
+                  value={filters.eduLevel}
+                  options={eduLevelOptions}
+                  onChange={(val) => updateFilter("eduLevel", val)}
+                  isActive={filters.eduLevel !== "all"}
+                />
+
+                <FilterDropdown
+                  label="Filter by Board"
+                  value={filters.board}
+                  options={boardOptions}
+                  onChange={(val) => updateFilter("board", val)}
+                  isActive={filters.board !== "all"}
+                />
+
+                <FilterDropdown
+                  label="Filter by Specialization or Subject"
+                  value={filters.specialization}
+                  options={specializationOptions}
+                  onChange={(val) => updateFilter("specialization", val)}
+                  isActive={filters.specialization !== "all"}
+                />
+
+                <FilterDropdown
+                  label="Filter by Skill Level"
+                  value={filters.skillLevel}
+                  options={skillLevelOptions}
+                  onChange={(val) => updateFilter("skillLevel", val)}
+                  isActive={filters.skillLevel !== "all"}
+                />
+
+                <FilterDropdown
+                  label="Filter by Course Status"
+                  value={filters.status}
+                  options={COURSE_STATUS_OPTIONS}
+                  onChange={(val) => updateFilter("status", val)}
+                  isActive={filters.status !== "all"}
+                />
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 transition hover:border-[#f0440a]/40 hover:text-[#f0440a]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Reset
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -263,16 +451,27 @@ export const InstructorCourses = () => {
                 <p className="mt-1 max-w-sm text-xs text-slate-500">
                   {allCourses.length === 0
                     ? "Create your first course to get started."
-                    : "Try adjusting your search or subject filter."}
+                    : "Try adjusting your search or filter selections."}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setIsCreateModalOpen(true)}
-                  className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#cf3607]"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Create Course
-                </button>
+                {allCourses.length > 0 && hasActiveFilters ? (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white px-5 py-2 text-xs font-bold text-slate-700 shadow-xs transition hover:border-[#f0440a]/40 hover:text-[#f0440a]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset Filters
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateModalOpen(true)}
+                    className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#f0440a] px-5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#cf3607]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Create Course
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:gap-5">
