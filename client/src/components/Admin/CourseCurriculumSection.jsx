@@ -5,6 +5,8 @@ import {
   ChevronRight,
   Clock,
   Edit3,
+  ExternalLink,
+  HelpCircle,
   Lock,
   PauseCircle,
   Play,
@@ -27,6 +29,8 @@ export default function CourseCurriculumSection({
   onDeleteLesson,
   userWatchState = null,
   purchaseState = null,
+  quizMap = {},
+  lessonProgressMap = {},
 }) {
   const chapters = useMemo(() => {
     if (Array.isArray(chaptersProp)) {
@@ -231,6 +235,18 @@ export default function CourseCurriculumSection({
                         {chapter.lessons.length} lessons
                         {chapter.duration ? ` • ${chapter.duration}` : ""}
                       </span>
+                      {userWatchState &&
+                        lessonProgressMap?.[chapter.id] && (
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              lessonProgressMap[chapter.id].isCompleted
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-[#f0440a]/10 text-[#f0440a]"
+                            }`}
+                          >
+                            {lessonProgressMap[chapter.id].progressPercentage}%
+                          </span>
+                        )}
                       {purchaseState ? (
                         isChapterUnlocked ? (
                           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
@@ -279,6 +295,26 @@ export default function CourseCurriculumSection({
 
                   {editable && (
                     <div className="flex shrink-0 items-center gap-1 pr-3">
+                      {course?.id && (
+                        <a
+                          href={`/instructor/courses/${course.id}/lessons/${chapter.id}/quiz`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={
+                            quizMap?.[chapter.id]
+                              ? "Edit lesson quiz in new tab"
+                              : "Add optional lesson quiz in new tab"
+                          }
+                          className={`inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold transition ${
+                            quizMap?.[chapter.id]
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                              : "border-slate-200 bg-white text-slate-600 hover:border-[#f0440a]/40 hover:text-[#f0440a]"
+                          }`}
+                        >
+                          <HelpCircle className="h-3 w-3" />
+                          <span>{quizMap?.[chapter.id] ? "Quiz" : "+ Quiz"}</span>
+                        </a>
+                      )}
                       <button
                         type="button"
                         onClick={() => onEditChapter?.(chapter, chapterIdx)}
@@ -511,6 +547,46 @@ export default function CourseCurriculumSection({
                         })}
                       </ul>
                     )}
+
+                    {/* Student Lesson Quiz Action (opens in new tab) */}
+                    {!editable &&
+                      quizMap?.[chapter.id] &&
+                      (!purchaseState || isChapterUnlocked) && (
+                        <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-[#fffaf7] px-4 py-2.5">
+                          <div className="flex min-w-0 items-center gap-2 text-xs">
+                            <HelpCircle className="h-4 w-4 shrink-0 text-[#f0440a]" />
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-slate-800">
+                                {quizMap[chapter.id].title || "Lesson Quiz"}
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                {quizMap[chapter.id].questionsCount || 0} questions
+                                {quizMap[chapter.id].isCompleted
+                                  ? ` · Completed (${quizMap[chapter.id].bestPercentage ?? 100}%)`
+                                  : " · Mandatory to complete lesson"}
+                              </p>
+                            </div>
+                          </div>
+
+                          <a
+                            href={`/student/quizzes/${quizMap[chapter.id]._id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-bold transition ${
+                              quizMap[chapter.id].isCompleted
+                                ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                : "bg-[#f0440a] text-white hover:bg-[#cf3607]"
+                            }`}
+                          >
+                            <span>
+                              {quizMap[chapter.id].isCompleted
+                                ? "Retake Quiz"
+                                : "Take Quiz"}
+                            </span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      )}
 
                     {editable && (
                       <div className="border-t border-slate-100 bg-slate-50/60 px-4 py-2.5">

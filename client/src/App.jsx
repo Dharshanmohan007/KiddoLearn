@@ -9,10 +9,13 @@ import UserCourses from "./pages/User/UserCourses";
 import UserCourseDetails from "./pages/User/UserCourseDetails";
 import UserMyLearning from "./pages/User/UserMyLearning";
 import UserOnboarding from "./pages/User/UserOnboarding";
+import StudentQuizAttempt from "./pages/User/StudentQuizAttempt";
+import StudentCourseCertificate from "./pages/User/StudentCourseCertificate";
 import InstructorDashboard from "./pages/Instructor/InstructorDashboard";
 import InstructorCourses from "./pages/Instructor/InstructorCourses";
 import InstructorCourseDetails from "./pages/Instructor/InstructorCourseDetails";
 import InstructorManageCourses from "./pages/Instructor/InstructorManageCourses";
+import InstructorQuizBuilder from "./pages/Instructor/InstructorQuizBuilder";
 import InstructorOnboarding from "./pages/Instructor/InstructorOnboarding";
 import InstructorStudents from "./pages/Instructor/InstructorStudents";
 import InstructorFinance from "./pages/Instructor/InstructorFinance";
@@ -104,6 +107,22 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/student/quizzes/:quizId"
+          element={
+            <ProtectedRoute allowedRoles={["user"]}>
+              <StudentQuizAttempt />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/student/courses/:courseId/certificate"
+          element={
+            <ProtectedRoute allowedRoles={["user"]}>
+              <StudentCourseCertificate />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Instructor Onboarding */}
         <Route
@@ -145,6 +164,22 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["instructor"]}>
               <InstructorCourseDetails />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor/courses/:courseId/quiz"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorQuizBuilder />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor/courses/:courseId/lessons/:lessonId/quiz"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorQuizBuilder />
             </ProtectedRoute>
           }
         />

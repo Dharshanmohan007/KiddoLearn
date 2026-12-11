@@ -7,16 +7,19 @@ import AdminDashboardHome from "../Admin/AdminDashboardHome.jsx";
 import AdminUsers from "../Admin/AdminUsers.jsx";
 import AdminUserManagement from "../Admin/AdminUserManagement.jsx";
 import AdminCourses from "../Admin/AdminCourses.jsx";
+import AdminLessonApproval from "../Admin/AdminLessonApproval.jsx";
 import AdminFinance from "../Admin/AdminFinance.jsx";
 import AdminInstructorDetails from "../Admin/AdminInstructorDetails.jsx";
 import AdminUserDetails from "../Admin/AdminUserDetails.jsx";
 import AdminCourseDetails from "../Admin/AdminCourseDetails.jsx";
+import AdminLessonApprovalDetails from "../Admin/AdminLessonApprovalDetails.jsx";
 
 const TAB_PAGES = {
   home: AdminDashboardHome,
   users: AdminUsers,
   "user-management": AdminUserManagement,
   courses: AdminCourses,
+  "lesson-approval": AdminLessonApproval,
   finance: AdminFinance,
 };
 
@@ -24,7 +27,10 @@ function getRouteInfo(pathname) {
   const segments = pathname.replace(/^\/admin\/?/, "").split("/").filter(Boolean);
   const tab = segments[0] && TAB_PAGES[segments[0]] ? segments[0] : "home";
   const detailId =
-    (tab === "users" || tab === "user-management" || tab === "courses") &&
+    (tab === "users" ||
+      tab === "user-management" ||
+      tab === "courses" ||
+      tab === "lesson-approval") &&
     segments[1]
       ? segments[1]
       : null;
@@ -80,6 +86,8 @@ export const AdminDashboard = () => {
               <AdminUserDetails userId={detailId} />
             ) : detailId && activeTab === "courses" ? (
               <AdminCourseDetails courseId={detailId} />
+            ) : detailId && activeTab === "lesson-approval" ? (
+              <AdminLessonApprovalDetails courseId={detailId} />
             ) : (
               <ActivePage searchQuery={searchQuery} onTabChange={handleTabChange} />
             )}
