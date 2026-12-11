@@ -245,7 +245,7 @@ export default function AdminCourseDetails({ courseId }) {
 
   const handleOpenPreview = (lesson) => {
     const targetLesson =
-      lesson && (lesson.videoUrl || lesson.id)
+      lesson && lesson.id
         ? lesson
         : {
             id: "intro",
@@ -270,9 +270,7 @@ export default function AdminCourseDetails({ courseId }) {
           },
         ]
       : []),
-    ...(course?.chapters || []).flatMap((ch) =>
-      (ch.lessons || []).filter((l) => Boolean(l.videoUrl || l.id))
-    ),
+    ...(course?.chapters || []).flatMap((ch) => ch.lessons || []),
   ];
 
   return (

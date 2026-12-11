@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import {
+  Award,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -8,6 +9,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  HelpCircle,
   MessageSquare,
   Play,
   ShieldCheck,
@@ -19,6 +21,7 @@ import LessonVideoPlayer from "./LessonVideoPlayer";
 import { isPrivateLessonVideo } from "../../services/lessonVideoService";
 import CourseCurriculumSection from "../Admin/CourseCurriculumSection";
 import { normalizeCourseForDetails } from "../../utils/courseDetailsHelpers";
+import { fetchCourseQuizProgressApi } from "../../services/quizService";
 
 /**
  * Purchased / My Learning course player view matching Reference Image 2
@@ -60,6 +63,46 @@ export default function PurchasedCourseDetailsView({
   onOpenFeedback,
 }) {
   const [activeNoteTab, setActiveNoteTab] = useState("notes");
+  const [showInstructorBio, setShowInstructorBio] = useState(false);
+  const [quizProgressData, setQuizProgressData] = useState(null);
+
+  useEffect(() => {
+    const cid = course?.id || course?._id;
+    if (!cid || !isEnrolled) return undefined;
+    let active = true;
+
+    const loadQuizProgress = () => {
+      fetchCourseQuizProgressApi(cid)
+        .then((data) => {
+          if (active && data) setQuizProgressData(data);
+        })
+        .catch(() => {});
+    };
+
+    loadQuizProgress();
+    window.addEventListener("focus", loadQuizProgress);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", loadQuizProgress);
+    };
+  }, [course?.id, course?._id, isEnrolled]);
+
+  const lessonQuizMap = {};
+  const lessonProgressMap = {};
+  for (const l of quizProgressData?.lessons || []) {
+    if (l.quiz) {
+      lessonQuizMap[l._id] = l.quiz;
+    }
+    lessonProgressMap[l._id] = {
+      progressPercentage: Number(l.progressPercentage) || 0,
+      isCompleted: Boolean(l.isCompleted),
+    };
+  }
+  const courseQuiz = quizProgressData?.courseQuiz || null;
+  const effectiveCourseProgressPct =
+    typeof quizProgressData?.enrollment?.progressPercentage === "number"
+      ? quizProgressData.enrollment.progressPercentage
+      : progress.percentage;
 
   const normalized = normalizeCourseForDetails(course);
   if (!normalized) return null;
@@ -355,6 +398,8 @@ export default function PurchasedCourseDetailsView({
           course={course}
           chapters={chapters}
           onPlayLesson={onPlayLesson}
+          quizMap={lessonQuizMap}
+          lessonProgressMap={lessonProgressMap}
           userWatchState={{
             activeLessonId: activeLesson?.id,
             watchedIds: progress.watchedIds,
@@ -362,7 +407,7 @@ export default function PurchasedCourseDetailsView({
             onToggleWatched,
             formatStoppedTimestamp,
             formatLastWatchedTime,
-            progressPct: progress.percentage,
+            progressPct: effectiveCourseProgressPct,
           }}
           purchaseState={
             !isEnrolled
@@ -379,6 +424,74 @@ export default function PurchasedCourseDetailsView({
               : null
           }
         />
+
+        {isEnrolled && courseQuiz && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#f0440a]/10 text-[#f0440a]">
+                <HelpCircle className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#f0440a]">
+                  Course Final Quiz
+                </p>
+                <p className="truncate text-xs font-bold text-slate-900">
+                  {courseQuiz.title}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {courseQuiz.questionsCount} questions
+                  {courseQuiz.isCompleted
+                    ? ` · Completed (${courseQuiz.bestPercentage ?? 100}%)`
+                    : " · Complete to reach 100%"}
+                </p>
+              </div>
+            </div>
+
+            <a
+              href={`/student/quizzes/${courseQuiz._id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition ${
+                courseQuiz.isCompleted
+                  ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                  : "bg-[#f0440a] text-white hover:bg-[#cf3607]"
+              }`}
+            >
+              <span>
+                {courseQuiz.isCompleted ? "Retake Course Quiz" : "Take Course Quiz"}
+              </span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        )}
+
+        {isEnrolled && effectiveCourseProgressPct >= 100 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-600 text-white">
+                <Award className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                  100% Course Completed
+                </p>
+                <p className="truncate text-xs font-bold text-slate-900">
+                  Your Completion Certificate is Ready
+                </p>
+              </div>
+            </div>
+
+            <a
+              href={`/student/courses/${course.id}/certificate`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+            >
+              <span>View / Download Certificate</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        )}
 
         {lockedChapterCount > 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#f0440a]/20 bg-[#fff6f2] px-4 py-3 text-xs">

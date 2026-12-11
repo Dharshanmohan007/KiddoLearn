@@ -568,6 +568,15 @@ export const UserCourseDetails = () => {
     }
   };
 
+  useEffect(() => {
+    if (!courseId || !user) return undefined;
+    const onFocus = () => {
+      refreshProgressFromApi(courseId);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [courseId, user]);
+
   const progress = useMemo(() => {
     const validIds = new Set(allLessons.map((l) => l.id));
     const watchedIds = apiWatchSnapshot.watchedIds.filter((id) =>
@@ -576,17 +585,18 @@ export const UserCourseDetails = () => {
     const totalCount = allLessons.length || Number(apiEnrollment?.totalVideosCount) || 0;
     const watchedCount = watchedIds.length || Number(apiEnrollment?.completedVideosCount) || 0;
     const percentage =
-      allLessons.length > 0
-        ? Math.round((watchedIds.length / allLessons.length) * 100)
-        : Number(apiEnrollment?.progressPercentage) || 0;
+      apiEnrollment && typeof apiEnrollment.progressPercentage === "number"
+        ? apiEnrollment.progressPercentage
+        : allLessons.length > 0
+          ? Math.round((watchedIds.length / allLessons.length) * 100)
+          : 0;
     return {
       watchedIds,
       watchedCount,
       totalCount,
       percentage,
       isCompleted:
-        apiEnrollment?.status === "completed" ||
-        (totalCount > 0 && watchedCount >= totalCount),
+        apiEnrollment?.status === "completed" || percentage >= 100,
       isWatched: watchedCount > 0 || percentage > 0,
     };
   }, [allLessons, apiWatchSnapshot, apiEnrollment]);

@@ -86,7 +86,8 @@ function CustomCourseVideoPlayerInner({
   );
   const [volume, setVolume] = useState(0.85);
   const [isMuted, setIsMuted] = useState(false);
-  const [captionsEnabled, setCaptionsEnabled] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const demoTimeRef = useRef(savedStoppedSeconds || 0);
@@ -448,6 +449,15 @@ function CustomCourseVideoPlayerInner({
     onRestartLesson?.();
   };
 
+  const handlePlaybackSpeedChange = (nextRate) => {
+    setPlaybackRate(nextRate);
+    setSpeedMenuOpen(false);
+    const vid = getVideoEl();
+    if (vid) {
+      vid.playbackRate = nextRate;
+    }
+  };
+
   const progressPct =
     duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
@@ -457,7 +467,7 @@ function CustomCourseVideoPlayerInner({
       className={`group relative overflow-hidden bg-[#0a0605] text-white shadow-sm ${
         isFullscreen
           ? "flex h-screen w-screen flex-col justify-center rounded-none"
-          : "rounded-2xl border border-slate-200"
+          : "rounded-xl"
       }`}
     >
       <div
@@ -513,6 +523,7 @@ function CustomCourseVideoPlayerInner({
               }
               vid.volume = volume;
               vid.muted = isMuted;
+              vid.playbackRate = playbackRate;
               onLoadedMetadata?.(e);
               if (Number.isFinite(vid.currentTime)) {
                 setCurrentTime(vid.currentTime);
@@ -582,15 +593,6 @@ function CustomCourseVideoPlayerInner({
               <Play className="ml-1 h-7 w-7 fill-current" />
             </span>
           </button>
-        )}
-
-        {/* Synced Captions / Subtitles Overlay */}
-        {captionsEnabled && (
-          <div className="pointer-events-none absolute inset-x-4 bottom-16 z-20 flex justify-center">
-            <p className="max-w-xl rounded-lg bg-[#0a0605]/90 px-3.5 py-1.5 text-center text-xs font-medium leading-snug text-white shadow-lg ring-1 ring-white/15 sm:text-sm">
-              {activeCaption}
-            </p>
-          </div>
         )}
 
         {/* Custom Bottom Gradient Control Bar */}
@@ -683,25 +685,43 @@ function CustomCourseVideoPlayerInner({
               </span>
             </div>
 
-            {/* Right Controls: Caption Button + Full View Fullscreen Button */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <button
-                type="button"
-                onClick={() => setCaptionsEnabled((prev) => !prev)}
-                aria-label={
-                  captionsEnabled ? "Disable captions" : "Enable captions"
-                }
-                aria-pressed={captionsEnabled}
-                title={captionsEnabled ? "Captions On" : "Captions Off"}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition ${
-                  captionsEnabled
-                    ? "bg-[#f0440a] text-white shadow-xs"
-                    : "bg-white/10 text-white/90 hover:bg-white/20"
-                }`}
-              >
-                <Captions className="h-4 w-4" />
-                <span className="hidden sm:inline">CC</span>
-              </button>
+            {/* Right Controls: Playback Speed + Full View Fullscreen Button */}
+            <div className="relative flex items-center gap-1.5 sm:gap-2">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setSpeedMenuOpen((prev) => !prev)}
+                  aria-label="Playback speed"
+                  aria-expanded={speedMenuOpen}
+                  title="Playback speed"
+                  className={`inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-2.5 text-[11px] font-bold transition ${
+                    playbackRate !== 1
+                      ? "bg-[#f0440a] text-white shadow-xs"
+                      : "bg-white/10 text-white/90 hover:bg-white/20"
+                  }`}
+                >
+                  {playbackRate}x
+                </button>
+
+                {speedMenuOpen && (
+                  <div className="absolute bottom-10 right-0 z-30 flex flex-col overflow-hidden rounded-xl border border-white/15 bg-[#120d0b] py-1 shadow-xl">
+                    {[0.5, 1, 1.25, 1.5, 2].map((rate) => (
+                      <button
+                        key={rate}
+                        type="button"
+                        onClick={() => handlePlaybackSpeedChange(rate)}
+                        className={`cursor-pointer px-3.5 py-1.5 text-left text-[11px] font-semibold transition ${
+                          playbackRate === rate
+                            ? "bg-[#f0440a] text-white"
+                            : "text-white/80 hover:bg-white/10 hover:text-white"
+                        }`}
+                      >
+                        {rate}x
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"

@@ -1,11 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
-import {
-  AlertCircle,
-  Clock,
-  Loader2,
-  Lock,
-  RefreshCw,
-} from "lucide-react";
+import { AlertCircle, Clock, Loader2, Lock, RefreshCw } from "lucide-react";
 import { fetchStudentVideoPlay } from "../../services/lessonVideoService";
 
 function LessonVideoPlayerContent({
@@ -62,7 +56,11 @@ function LessonVideoPlayerContent({
         });
       })
       .catch((err) => {
-        if (!active || err?.name === "AbortError" || controller.signal.aborted) {
+        if (
+          !active ||
+          err?.name === "AbortError" ||
+          controller.signal.aborted
+        ) {
           return;
         }
         const statusCode = err?.status || 0;
@@ -83,8 +81,8 @@ function LessonVideoPlayerContent({
             statusCode === 401 || statusCode === 403
               ? "denied"
               : statusCode === 409
-              ? "processing"
-              : "error",
+                ? "processing"
+                : "error",
           errorCode: statusCode,
           errorMessage: defaultMessage,
           playbackData: null,
@@ -140,12 +138,15 @@ function LessonVideoPlayerContent({
 
   const handleVideoMediaError = () => {
     const el = internalVideoRef.current;
-    const currentPos = el && Number.isFinite(el.currentTime) ? el.currentTime : 0;
+    const currentPos =
+      el && Number.isFinite(el.currentTime) ? el.currentTime : 0;
     const wasPlaying = Boolean(el && !el.paused && !el.ended);
 
     const expiresAt = playerState.playbackData?.expiresAt;
     const isExpired =
-      expiresAt && Number.isFinite(Date.parse(expiresAt)) && Date.parse(expiresAt) <= Date.now();
+      expiresAt &&
+      Number.isFinite(Date.parse(expiresAt)) &&
+      Date.parse(expiresAt) <= Date.now();
 
     // Automatically refresh expired or dropped stream URL once while preserving position
     if (!autoRefreshAttemptedRef.current && videoId) {
@@ -189,7 +190,9 @@ function LessonVideoPlayerContent({
               Loading lesson video...
             </p>
             {resolvedHeading && (
-              <p className="mt-1 text-[12px] text-slate-300">{resolvedHeading}</p>
+              <p className="mt-1 text-[12px] text-slate-300">
+                {resolvedHeading}
+              </p>
             )}
           </div>
         </div>
