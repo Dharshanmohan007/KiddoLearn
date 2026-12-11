@@ -473,7 +473,8 @@ export default function AdminLessonApprovalDetails({ courseId }) {
       <RejectCourseModal
         open={Boolean(rejectTarget)}
         courseTitle={rejectTarget?.title}
-        modalTitle="Reject Lesson Video"
+        heading="Reject Lesson Video"
+        confirmLabel="Reject Video"
         placeholder="Explain why this lesson video is being rejected (e.g. poor audio, unclear visuals, off-topic content)..."
         loading={rejectLoading}
         onClose={() => setRejectTarget(null)}

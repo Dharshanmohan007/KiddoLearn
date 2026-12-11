@@ -63,22 +63,25 @@ export function normalizeCourse(doc) {
               url: r.url || "#",
             }))
           : [],
-        lessons: vids.map((v, vIdx) => ({
-          id: v._id || v.id || `vid-${vIdx + 1}`,
-          number: String(vIdx + 1).padStart(2, "0"),
-          chapterNumber: String(idx + 1).padStart(2, "0"),
-          chapterTitle: lesson.heading || lesson.title || `Chapter ${idx + 1}`,
-          title: v.heading || v.title || `Lesson ${vIdx + 1}`,
-          description: v.description || "",
-          duration: formatVideoDuration(v.duration),
-          durationSeconds: Number(v.duration) || 0,
-          free: vIdx === 0,
-          videoUrl: v.video?.url || v.videoUrl || "",
-          approvalStatus: v.approvalStatus || "pending",
-          rejectionReason: v.rejectionReason || "",
-          reviewedAt: v.reviewedAt || null,
-          videoMeta: v.video || null,
-        })),
+        lessons: vids.map((v, vIdx) => {
+          const mod = extractLessonModeration(v);
+          return {
+            id: v._id || v.id || `vid-${vIdx + 1}`,
+            number: String(vIdx + 1).padStart(2, "0"),
+            chapterNumber: String(idx + 1).padStart(2, "0"),
+            chapterTitle: lesson.heading || lesson.title || `Chapter ${idx + 1}`,
+            title: v.heading || v.title || `Lesson ${vIdx + 1}`,
+            description: v.description || "",
+            duration: formatVideoDuration(v.duration),
+            durationSeconds: Number(v.duration) || 0,
+            free: vIdx === 0,
+            videoUrl: v.video?.url || v.videoUrl || "",
+            approvalStatus: v.approvalStatus || mod.approvalStatus || "pending",
+            rejectionReason: v.rejectionReason || mod.rejectionReason || "",
+            reviewedAt: v.reviewedAt || null,
+            videoMeta: v.video || null,
+          };
+        }),
       };
     });
 
@@ -141,7 +144,6 @@ export function normalizeCourse(doc) {
         ? formatDurationSeconds(doc.totalDuration)
         : doc.duration || "Intro Preview",
     lecturesCount: doc.lecturesCount ?? 0,
-    approvedVideosCount: doc.approvedVideosCount ?? 0,
     rating: avgRatingNum > 0 ? avgRatingNum.toFixed(1) : "0.0",
     reviewsCount: revCount,
     reviews: revCount.toLocaleString("en-IN"),
