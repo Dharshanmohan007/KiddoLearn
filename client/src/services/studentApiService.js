@@ -439,6 +439,7 @@ export const fetchStudentCourseDetailApi = async (courseId, user = null) => {
     ...rawCourse,
     chapters: approvedChapters,
     curriculum: approvedChapters,
+    allChapters: rawCourse.chapters || [],
     lecturesCount: approvedLessonIds.size,
     duration:
       approvedDurationSeconds > 0

@@ -95,6 +95,11 @@ const STEPS = [
     title: "Resources, Pricing & Level",
     subtitle: "Attach files, set course price, and choose the academic level.",
   },
+  {
+    number: 4,
+    title: "Course Content",
+    subtitle: "Plan your course sections (chapters) and lecture topics.",
+  },
 ];
 
 const toInputList = (arr) =>
@@ -357,6 +362,26 @@ function CreateCourseModalDialog({
   const initialEduLevel =
     initialCourse?.eduLevel || initialCourse?.level || initialCourse?.gradeLabel || "";
   const [eduLevel, setEduLevel] = useState(() => initialEduLevel);
+  const [courseContent, setCourseContent] = useState(() => {
+    const rawChapters =
+      initialCourse?.chapters || initialCourse?.curriculum || [];
+    if (Array.isArray(rawChapters) && rawChapters.length > 0) {
+      return rawChapters.map((ch) => ({
+        heading: ch.title || ch.heading || "",
+        price: Number(ch.price) || 0,
+        topics:
+          Array.isArray(ch.lessons) && ch.lessons.length > 0
+            ? ch.lessons.map((l) => ({
+                heading: l.title || l.heading || "",
+                description: l.description || "",
+              }))
+            : [{ heading: "", description: "" }],
+      }));
+    }
+    return [
+      { heading: "", price: 0, topics: [{ heading: "", description: "" }] },
+    ];
+  });
   const [eduCategory, setEduCategory] = useState(
     () => initialCourse?.eduCategory || "CBSE"
   );
@@ -557,6 +582,20 @@ function CreateCourseModalDialog({
       eduCategory,
       specialization,
       skillLevel,
+      courseContent: courseContent
+        .map((sec, sIdx) => ({
+          heading: String(sec.heading || "").trim(),
+          price: Math.max(0, Number(sec.price) || 0),
+          order: sIdx + 1,
+          topics: (sec.topics || [])
+            .map((t, tIdx) => ({
+              heading: String(t.heading || "").trim(),
+              description: String(t.description || "").trim(),
+              order: tIdx + 1,
+            }))
+            .filter((t) => t.heading),
+        }))
+        .filter((sec) => sec.heading),
     };
   };
 
@@ -1472,6 +1511,180 @@ function CreateCourseModalDialog({
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+          )}
+          {currentStep === 4 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Course Content Outline
+                  </span>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Add sections (chapters) and lecture topics. You can upload
+                    videos for each topic after admin approves the course.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCourseContent((prev) => [
+                      ...prev,
+                      {
+                        heading: "",
+                        price: 0,
+                        topics: [{ heading: "", description: "" }],
+                      },
+                    ])
+                  }
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[#f0440a] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#cf3607]"
+                >
+                  <Plus size={14} />
+                  Add Section
+                </button>
+              </div>
+
+              <div className="space-y-4">
+                {courseContent.map((sec, sIdx) => (
+                  <div
+                    key={sIdx}
+                    className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4"
+                  >
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-xs font-bold text-[#f0440a]">
+                        {String(sIdx + 1).padStart(2, "0")}
+                      </span>
+                      <input
+                        type="text"
+                        value={sec.heading}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setCourseContent((prev) =>
+                            prev.map((item, i) =>
+                              i === sIdx ? { ...item, heading: val } : item
+                            )
+                          );
+                        }}
+                        placeholder={`Section ${sIdx + 1} title (e.g. Introduction)`}
+                        className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none transition focus:border-[#f0440a]"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={sec.price}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setCourseContent((prev) =>
+                            prev.map((item, i) =>
+                              i === sIdx ? { ...item, price: val } : item
+                            )
+                          );
+                        }}
+                        placeholder="Price (₹)"
+                        title="Section price (0 = free)"
+                        className="w-24 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-[#f0440a]"
+                      />
+                      {courseContent.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCourseContent((prev) =>
+                              prev.filter((_, i) => i !== sIdx)
+                            )
+                          }
+                          title="Remove section"
+                          className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-200 bg-white text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Topics inside Section */}
+                    <div className="mt-3 space-y-2 pl-4 sm:pl-10">
+                      {(sec.topics || []).map((topic, tIdx) => (
+                        <div key={tIdx} className="flex items-center gap-2">
+                          <span className="text-[11px] font-bold text-slate-400">
+                            {tIdx + 1}.
+                          </span>
+                          <input
+                            type="text"
+                            value={topic.heading}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setCourseContent((prev) =>
+                                prev.map((item, i) =>
+                                  i === sIdx
+                                    ? {
+                                        ...item,
+                                        topics: item.topics.map((t, ti) =>
+                                          ti === tIdx
+                                            ? { ...t, heading: val }
+                                            : t
+                                        ),
+                                      }
+                                    : item
+                                )
+                              );
+                            }}
+                            placeholder={`Topic ${tIdx + 1} title`}
+                            className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none transition focus:border-[#f0440a]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCourseContent((prev) =>
+                                prev.map((item, i) => {
+                                  if (i !== sIdx) return item;
+                                  if (item.topics.length <= 1) {
+                                    return {
+                                      ...item,
+                                      topics: [{ heading: "", description: "" }],
+                                    };
+                                  }
+                                  return {
+                                    ...item,
+                                    topics: item.topics.filter(
+                                      (_, ti) => ti !== tIdx
+                                    ),
+                                  };
+                                })
+                              )
+                            }
+                            title="Remove topic"
+                            className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-slate-200 bg-white text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCourseContent((prev) =>
+                            prev.map((item, i) =>
+                              i === sIdx
+                                ? {
+                                    ...item,
+                                    topics: [
+                                      ...item.topics,
+                                      { heading: "", description: "" },
+                                    ],
+                                  }
+                                : item
+                            )
+                          )
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#f0440a] transition hover:text-[#cf3607]"
+                      >
+                        <Plus size={13} />
+                        Add Topic
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}

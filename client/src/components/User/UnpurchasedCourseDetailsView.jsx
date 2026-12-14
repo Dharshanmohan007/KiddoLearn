@@ -19,6 +19,7 @@ import {
 import CustomCourseVideoPlayer from "./CustomCourseVideoPlayer";
 import LessonVideoPlayer from "./LessonVideoPlayer";
 import CourseCurriculumSection from "../Admin/CourseCurriculumSection";
+import UdemyCourseContent from "./UdemyCourseContent";
 import { normalizeCourseForDetails } from "../../utils/courseDetailsHelpers";
 import { isPrivateLessonVideo } from "../../services/lessonVideoService";
 import {
@@ -390,7 +391,17 @@ export default function UnpurchasedCourseDetailsView({
           </div>
         </section>
 
-        {/* 4. Dark KiddoLearn "What you'll learn" Card */}
+        {/* 4. Udemy-style Course Content Accordion */}
+        <div ref={curriculumRef} className="scroll-mt-6">
+          <UdemyCourseContent
+            chapters={
+              course?.allChapters?.length ? course.allChapters : chapters
+            }
+            onPreviewLesson={onPlayLesson}
+          />
+        </div>
+
+        {/* 4b. Dark KiddoLearn "What you'll learn" Card */}
         <section
           ref={outcomesRef}
           className="scroll-mt-6 relative overflow-hidden rounded-2xl bg-[#0a0605] p-5 text-white shadow-sm sm:p-6"
@@ -656,10 +667,7 @@ export default function UnpurchasedCourseDetailsView({
       </div>
 
       {/* ================= RIGHT STICKY COLUMN: COURSE CURRICULUM ACCORDION ================= */}
-      <div
-        ref={curriculumRef}
-        className="scroll-mt-6 min-w-0 space-y-3 lg:sticky lg:top-6 lg:col-span-5"
-      >
+      <div className="scroll-mt-6 min-w-0 space-y-3 lg:sticky lg:top-6 lg:col-span-5">
         <CourseCurriculumSection
           course={course}
           chapters={chapters}

@@ -650,6 +650,10 @@ export const buildCourseApiPayload = (formData, status = "published") => {
     fd.append("resources", JSON.stringify(resourceLinks));
   }
 
+  if (Array.isArray(formData.courseContent) && formData.courseContent.length > 0) {
+    fd.append("courseContent", JSON.stringify(formData.courseContent));
+  }
+
   return fd;
 };
 
@@ -786,7 +790,7 @@ export const fetchVideosByChapterApi = async (lessonId) => {
 
 export const fetchVideoByIdApi = async (videoId) => {
   const res = await requestJson(`/videos/${encodeURIComponent(videoId)}`);
-  const obj = unwrapObject(res, ["video"]);
+  const obj = res?.data && typeof res.data === "object" ? res.data : res;
   return normalizeApiVideo(obj, 0);
 };
 

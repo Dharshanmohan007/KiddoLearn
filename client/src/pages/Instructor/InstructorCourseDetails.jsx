@@ -1147,6 +1147,55 @@ export const InstructorCourseDetails = () => {
               </p>
             </div>
 
+            {lessonDialog.mode === "add" &&
+              (chapters[lessonDialog.chapterIdx]?.lessons || []).length > 0 && (
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Select Topic from Course Content
+                  </label>
+                  <select
+                    value={lessonDialog.id || ""}
+                    onChange={(e) => {
+                      const selectedId = e.target.value;
+                      if (!selectedId) {
+                        setLessonDialog((prev) => ({
+                          ...prev,
+                          id: null,
+                          title: "",
+                          description: "",
+                        }));
+                        return;
+                      }
+                      const topic = (
+                        chapters[lessonDialog.chapterIdx]?.lessons || []
+                      ).find((t) => t.id === selectedId);
+                      if (topic) {
+                        setLessonDialog((prev) => ({
+                          ...prev,
+                          id: topic.id,
+                          title: topic.title || prev.title,
+                          description: topic.description || prev.description,
+                          order: topic.order || prev.order,
+                        }));
+                      }
+                    }}
+                    className="w-full cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-[#f0440a] focus:bg-white"
+                  >
+                    <option value="">+ Create new topic</option>
+                    {(chapters[lessonDialog.chapterIdx]?.lessons || []).map(
+                      (topic) => (
+                        <option key={topic.id} value={topic.id}>
+                          {topic.title}
+                          {!topic.videoName && !topic.videoUrl
+                            ? " (No video yet)"
+                            : ""}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+              )}
+
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-700">
                 Lesson Title *
@@ -1189,8 +1238,14 @@ export const InstructorCourseDetails = () => {
               key={`${lessonDialog.mode}-${lessonDialog.id || lessonDialog.chapterId}`}
               uploaderRef={lessonUploaderRef}
               lessonId={lessonDialog.chapterId}
+              videoId={lessonDialog.id || null}
               existingVideo={
-                lessonDialog.id
+                lessonDialog.id &&
+                Boolean(
+                  lessonDialog.videoUrl ||
+                    lessonDialog.videoPublicId ||
+                    (lessonDialog.fileSize && lessonDialog.fileSize !== "0 B")
+                )
                   ? {
                       id: lessonDialog.id,
                       heading: lessonDialog.title,

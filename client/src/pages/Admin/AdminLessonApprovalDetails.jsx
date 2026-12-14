@@ -203,7 +203,21 @@ export default function AdminLessonApprovalDetails({ courseId }) {
     if (ok) setRejectTarget(null);
   };
 
+  const hasUploadedMedia = (video) => {
+    const mediaStatus = String(video?.videoMeta?.status || "").toLowerCase();
+    return Boolean(
+      mediaStatus === "ready" ||
+        video?.videoUrl ||
+        video?.videoMeta?.size > 0 ||
+        video?.videoMeta?.originalName
+    );
+  };
+
   const handleOpenVideoModal = (video) => {
+    if (!hasUploadedMedia(video)) {
+      toast.info("Instructor has not uploaded a video for this topic yet.");
+      return;
+    }
     setActiveVideo(video);
     setModalOpen(true);
   };
@@ -328,8 +342,14 @@ export default function AdminLessonApprovalDetails({ courseId }) {
               ) : (
                 filteredVideos.map((video) => {
                   const statusKey = video.approvalStatus || "pending";
-                  const badge =
-                    STATUS_BADGES[statusKey] || STATUS_BADGES.pending;
+                  const isUploaded = hasUploadedMedia(video);
+                  const badge = !isUploaded
+                    ? {
+                        label: "Not Uploaded",
+                        className:
+                          "bg-slate-100 text-slate-600 border-slate-200",
+                      }
+                    : STATUS_BADGES[statusKey] || STATUS_BADGES.pending;
                   const isApproved = statusKey === "approved";
                   const isRejected = statusKey === "rejected";
                   const isBusy = actionLoadingId === video.id;
@@ -419,7 +439,7 @@ export default function AdminLessonApprovalDetails({ courseId }) {
                       {/* Actions: Approve / Reject in table itself */}
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {!isApproved && (
+                          {!isApproved && isUploaded && (
                             <button
                               type="button"
                               disabled={isBusy}

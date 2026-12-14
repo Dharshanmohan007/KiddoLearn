@@ -36,6 +36,7 @@ const STATUS_DESCRIPTIONS = {
 
 export default function LessonVideoUploader({
   lessonId,
+  videoId = null,
   existingVideo = null,
   metadata = {},
   onValidateMetadata,
@@ -46,13 +47,17 @@ export default function LessonVideoUploader({
   uploaderRef,
   disabled = false,
 }) {
-  const hasExisting = Boolean(existingVideo?.id);
+  const hasExisting = Boolean(
+    existingVideo?.id && existingVideo?.hasUploadedVideo !== false
+  );
   const [selectedFile, setSelectedFile] = useState(null);
   const [invalidFileInfo, setInvalidFileInfo] = useState(null);
   const [status, setStatus] = useState(hasExisting ? "ready" : "idle");
   const [progress, setProgress] = useState(hasExisting ? 100 : 0);
   const [errorMessage, setErrorMessage] = useState("");
-  const [uploadedVideo, setUploadedVideo] = useState(existingVideo);
+  const [uploadedVideo, setUploadedVideo] = useState(
+    hasExisting ? existingVideo : null
+  );
   const [isDeleting, setIsDeleting] = useState(false);
 
   const fileInputRef = useRef(null);
@@ -179,7 +184,8 @@ export default function LessonVideoUploader({
     setStatus("preparing");
 
     try {
-      const replaceVideoId = uploadedVideo?.id || existingVideo?.id || undefined;
+      const replaceVideoId =
+        uploadedVideo?.id || existingVideo?.id || videoId || undefined;
       const result = await uploadLessonVideoFlow({
         file: selectedFile,
         lessonId,
