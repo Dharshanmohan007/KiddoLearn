@@ -365,7 +365,7 @@ export default function CourseCurriculumSection({
 
                       <div className="min-w-0 flex-1">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#f0440a]">
-                          Chapter
+                          Chapter ({chapter.lessons.length})
                         </p>
                         <p className="truncate text-xs font-bold text-slate-900 sm:text-sm">
                           {chapter.title}
@@ -377,10 +377,11 @@ export default function CourseCurriculumSection({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-                      <span className="hidden text-xs text-slate-500 sm:inline">
-                        {chapter.lessons.length} lessons
-                        {chapter.duration ? ` • ${chapter.duration}` : ""}
-                      </span>
+                      {chapter.duration && (
+                        <span className="hidden text-xs text-slate-500 sm:inline">
+                          {chapter.duration}
+                        </span>
+                      )}
                       {userWatchState &&
                         lessonProgressMap?.[chapter.id] && (
                           <span
@@ -510,13 +511,25 @@ export default function CourseCurriculumSection({
                           const showContinueBorder =
                             !isWatched && (isCurrent || hasStoppedTime);
 
+                          const hasUploadedVideo = Boolean(
+                            lesson.videoMeta?.status === "ready" ||
+                              lesson.video?.status === "ready" ||
+                              lesson.videoUrl ||
+                              lesson.videoMeta?.size > 0 ||
+                              lesson.videoMeta?.originalName ||
+                              lesson.videoName ||
+                              (lesson.fileSize && lesson.fileSize !== "0 B")
+                          );
                           const isLockedForPurchase =
                             Boolean(purchaseState) &&
                             !isChapterUnlocked &&
                             !lesson.free;
+                          const isNotUploaded =
+                            !purchaseState && !userWatchState && !hasUploadedVideo;
                           const isAccessible = purchaseState
                             ? !isLockedForPurchase
-                            : Boolean(userWatchState) || Boolean(lesson.free);
+                            : Boolean(userWatchState) ||
+                              (hasUploadedVideo && !isNotUploaded);
 
                           return (
                             <li
@@ -532,7 +545,9 @@ export default function CourseCurriculumSection({
                               <div className="flex items-center justify-between gap-2">
                                 <button
                                   type="button"
+                                  disabled={isNotUploaded}
                                   onClick={() => {
+                                    if (isNotUploaded) return;
                                     if (isLockedForPurchase) {
                                       purchaseState?.onUnlockChapter?.(
                                         chapter,
@@ -542,7 +557,16 @@ export default function CourseCurriculumSection({
                                     }
                                     onPlayLesson?.(lesson);
                                   }}
-                                  className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left sm:gap-3 sm:px-4 sm:py-3"
+                                  title={
+                                    isNotUploaded
+                                      ? "Video not uploaded yet"
+                                      : undefined
+                                  }
+                                  className={`flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left sm:gap-3 sm:px-4 sm:py-3 ${
+                                    isNotUploaded
+                                      ? "cursor-not-allowed opacity-70"
+                                      : "cursor-pointer"
+                                  }`}
                                 >
                                   <div className="flex min-w-0 items-center gap-3">
                                     <span
@@ -558,6 +582,8 @@ export default function CourseCurriculumSection({
                                     >
                                       {isWatched && !isCurrent ? (
                                         <CheckCircle2 className="h-4 w-4" />
+                                      ) : isNotUploaded ? (
+                                        <Clock className="h-3.5 w-3.5 text-slate-400" />
                                       ) : isAccessible ? (
                                         <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
                                       ) : (
@@ -576,6 +602,7 @@ export default function CourseCurriculumSection({
                                           </span>
                                         )}
                                         {showModerationStatus &&
+                                          hasUploadedVideo &&
                                           (lessonStatus === "approved" ? (
                                             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                                               <CheckCircle2 className="h-3 w-3" />

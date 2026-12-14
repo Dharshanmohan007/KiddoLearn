@@ -74,7 +74,7 @@ export function normalizeCourse(doc) {
             description: v.description || "",
             duration: formatVideoDuration(v.duration),
             durationSeconds: Number(v.duration) || 0,
-            free: vIdx === 0,
+            free: false,
             videoUrl: v.video?.url || v.videoUrl || "",
             approvalStatus: v.approvalStatus || mod.approvalStatus || "pending",
             rejectionReason: v.rejectionReason || mod.rejectionReason || "",

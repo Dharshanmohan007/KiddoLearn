@@ -32,6 +32,16 @@ const STATUS_BADGES = {
   },
 };
 
+const hasUploadedMedia = (video) => {
+  const mediaStatus = String(video?.videoMeta?.status || "").toLowerCase();
+  return Boolean(
+    mediaStatus === "ready" ||
+      video?.videoUrl ||
+      video?.videoMeta?.size > 0 ||
+      video?.videoMeta?.originalName
+  );
+};
+
 export default function AdminLessonApprovalDetails({ courseId }) {
   const location = useLocation();
   const [course, setCourse] = useState(location.state?.course || null);
@@ -96,14 +106,16 @@ export default function AdminLessonApprovalDetails({ courseId }) {
 
   const videos = useMemo(() => {
     if (!course?.chapters) return [];
-    return course.chapters.flatMap((chapter) =>
-      (chapter.lessons || []).map((lesson) => ({
-        ...lesson,
-        chapterId: chapter.id,
-        chapterTitle: lesson.chapterTitle || chapter.title,
-        chapterNumber: lesson.chapterNumber || chapter.number,
-      }))
-    );
+    return course.chapters
+      .flatMap((chapter) =>
+        (chapter.lessons || []).map((lesson) => ({
+          ...lesson,
+          chapterId: chapter.id,
+          chapterTitle: lesson.chapterTitle || chapter.title,
+          chapterNumber: lesson.chapterNumber || chapter.number,
+        }))
+      )
+      .filter((v) => hasUploadedMedia(v));
   }, [course]);
 
   const approvedCount = useMemo(
@@ -201,16 +213,6 @@ export default function AdminLessonApprovalDetails({ courseId }) {
     );
     setRejectLoading(false);
     if (ok) setRejectTarget(null);
-  };
-
-  const hasUploadedMedia = (video) => {
-    const mediaStatus = String(video?.videoMeta?.status || "").toLowerCase();
-    return Boolean(
-      mediaStatus === "ready" ||
-        video?.videoUrl ||
-        video?.videoMeta?.size > 0 ||
-        video?.videoMeta?.originalName
-    );
   };
 
   const handleOpenVideoModal = (video) => {

@@ -86,19 +86,19 @@ const STEPS = [
   },
   {
     number: 2,
+    title: "Course Content",
+    subtitle: "Plan your course sections (chapters) and lecture topics.",
+  },
+  {
+    number: 3,
     title: "Outcomes & Audience",
     subtitle:
       "Define learning outcomes, course includes, prerequisites, and target learners.",
   },
   {
-    number: 3,
+    number: 4,
     title: "Resources, Pricing & Level",
     subtitle: "Attach files, set course price, and choose the academic level.",
-  },
-  {
-    number: 4,
-    title: "Course Content",
-    subtitle: "Plan your course sections (chapters) and lecture topics.",
   },
 ];
 
@@ -610,7 +610,7 @@ function CreateCourseModalDialog({
       (Number.isNaN(parsedPriceValue) || parsedPriceValue < 0)
     ) {
       toast.error("Course Price cannot be negative.");
-      setCurrentStep(3);
+      setCurrentStep(4);
       return;
     }
     if (!onSaveDraft) {
@@ -1108,7 +1108,7 @@ function CreateCourseModalDialog({
           )}
 
           {/* ================= STEP 2 OF 3 ================= */}
-          {currentStep === 2 && (
+          {currentStep === 3 && (
             <div className="space-y-6">
               {/* 7. What you will learn */}
               <StepperDynamicList
@@ -1153,7 +1153,7 @@ function CreateCourseModalDialog({
           )}
 
           {/* ================= STEP 3 OF 3 ================= */}
-          {currentStep === 3 && (
+          {currentStep === 4 && (
             <div className="space-y-6">
               {/* 11. Resources */}
               <div className="space-y-2.5">
@@ -1514,7 +1514,7 @@ function CreateCourseModalDialog({
               </div>
             </div>
           )}
-          {currentStep === 4 && (
+          {currentStep === 2 && (
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>

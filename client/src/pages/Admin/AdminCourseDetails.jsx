@@ -279,6 +279,7 @@ export default function AdminCourseDetails({ courseId }) {
               loading={loading}
               quizMap={lessonQuizMap}
               courseQuiz={courseQuiz}
+              showModerationStatus={true}
               onPlayLesson={handleOpenPreview}
               onViewQuiz={handleOpenQuizOverview}
             />

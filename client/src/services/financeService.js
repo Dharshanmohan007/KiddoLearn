@@ -207,7 +207,7 @@ export const getInstructorFinanceTransactions = (user, instructorCourses = []) =
   );
 
   const scoped = all.filter((txn) => {
-    if (txn.seeded) return true;
+    if (txn.seeded) return false;
     if (
       identity.email &&
       txn.instructorEmail &&
