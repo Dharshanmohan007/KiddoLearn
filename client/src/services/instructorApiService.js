@@ -730,6 +730,14 @@ export const fetchChapterByIdApi = async (lessonId) => {
   return normalizeApiChapter(obj, 0);
 };
 
+export const resubmitCourseApi = async (courseId) => {
+  const res = await requestJson(
+    `/courses/${encodeURIComponent(courseId)}/resubmit`,
+    { method: "PATCH" }
+  );
+  return res?.data || res;
+};
+
 export const createChapterApi = async ({
   course,
   heading,

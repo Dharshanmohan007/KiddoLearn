@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, MonitorPlay, PlayCircle } from "lucide-react";
 export default function UdemyCourseContent({
   chapters = [],
   onPreviewLesson,
+  showPreview = true,
 }) {
   const [expandedSections, setExpandedSections] = useState(() =>
     chapters[0]?.id ? [chapters[0].id] : []
@@ -102,7 +103,7 @@ export default function UdemyCourseContent({
                               <MonitorPlay className="h-4 w-4 shrink-0 text-slate-500" />
                               <span
                                 className={`truncate text-xs font-medium sm:text-sm ${
-                                  lesson.free
+                                  showPreview && lesson.free
                                     ? "text-[#f0440a]"
                                     : "text-slate-700"
                                 }`}
@@ -111,7 +112,7 @@ export default function UdemyCourseContent({
                               </span>
                             </div>
 
-                            {lesson.free && (
+                            {showPreview && lesson.free && (
                               <button
                                 type="button"
                                 onClick={() => onPreviewLesson?.(lesson)}

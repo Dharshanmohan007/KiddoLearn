@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import StarRating from "../common/StarRating";
+import UdemyCourseContent from "../User/UdemyCourseContent";
 import {
   Calendar,
   CheckCircle2,
@@ -344,6 +345,13 @@ export default function CourseDetailsSidebarCard({
 
         {/* Optional Role-Specific Action / Progress Bar */}
         {afterSummarySlot && <div className="mb-5">{afterSummarySlot}</div>}
+
+      {/* Course Content (Udemy-style Syllabus) */}
+      {Array.isArray(course?.chapters) && course.chapters.length > 0 && (
+        <div className="mb-5">
+          <UdemyCourseContent chapters={course.chapters} showPreview={false} />
+        </div>
+      )}
 
         {/* Dark Learning Outcomes Section */}
         <section className="relative overflow-hidden rounded-2xl bg-[#0a0605] p-5 text-white shadow-sm sm:p-6">

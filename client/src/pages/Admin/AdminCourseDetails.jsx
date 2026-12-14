@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "react-toastify";
-import { CheckCircle2, RefreshCw, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, RefreshCw, XCircle } from "lucide-react";
 import Breadcrumbs from "../../components/common/Breadcrumbs";
 import CourseVideoModal from "../../components/common/CourseVideoModal";
 import CourseDetailsSidebarCard from "../../components/Admin/CourseDetailsSidebarCard";
@@ -19,6 +19,7 @@ export default function AdminCourseDetails({ courseId }) {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [changesModalOpen, setChangesModalOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [activeLesson, setActiveLesson] = useState(null);
   const [courseQuizzes, setCourseQuizzes] = useState([]);
@@ -101,7 +102,12 @@ export default function AdminCourseDetails({ courseId }) {
 
   const submitStatusChange = async (nextStatus, reason = "") => {
     if (!course) return false;
-    const action = nextStatus === "approved" ? "approve" : "reject";
+    const action =
+      nextStatus === "approved"
+        ? "approve"
+        : nextStatus === "changes_requested"
+          ? "request-changes"
+          : "reject";
     setActionLoading(true);
     try {
       const token = localStorage.getItem("kiddo_key");
@@ -112,7 +118,9 @@ export default function AdminCourseDetails({ courseId }) {
           Authorization: `Bearer ${token}`,
         },
         body:
-          nextStatus === "rejected" ? JSON.stringify({ reason }) : undefined,
+          nextStatus === "rejected" || nextStatus === "changes_requested"
+            ? JSON.stringify({ reason })
+            : undefined,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || `Failed to ${action} course`);
@@ -122,11 +130,17 @@ export default function AdminCourseDetails({ courseId }) {
           ? {
               ...prev,
               status: nextStatus,
-              rejectionReason: nextStatus === "rejected" ? reason : "",
+              rejectionReason:
+                nextStatus === "rejected" || nextStatus === "changes_requested"
+                  ? reason
+                  : "",
+              correctionNote: nextStatus === "changes_requested" ? reason : "",
             }
           : prev
       );
       if (nextStatus === "approved") toast.success("Course approved!");
+      else if (nextStatus === "changes_requested")
+        toast.info("Correction request sent to instructor.");
       else toast.warn("Course rejected!");
       return true;
     } catch (err) {
@@ -142,12 +156,21 @@ export default function AdminCourseDetails({ courseId }) {
       setRejectModalOpen(true);
       return;
     }
+    if (nextStatus === "changes_requested") {
+      setChangesModalOpen(true);
+      return;
+    }
     await submitStatusChange(nextStatus);
   };
 
   const handleConfirmReject = async (reason) => {
     const ok = await submitStatusChange("rejected", reason);
     if (ok) setRejectModalOpen(false);
+  };
+
+  const handleConfirmChanges = async (reason) => {
+    const ok = await submitStatusChange("changes_requested", reason);
+    if (ok) setChangesModalOpen(false);
   };
 
   const handleOpenPreview = (lesson) => {
@@ -194,7 +217,7 @@ export default function AdminCourseDetails({ courseId }) {
         />
 
         {course && (
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5 ">
             <button
               type="button"
               disabled={actionLoading || course.status === "approved"}
@@ -203,6 +226,17 @@ export default function AdminCourseDetails({ courseId }) {
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {course.status === "approved" ? "Approved" : "Approve"}
+            </button>
+            <button
+              type="button"
+              disabled={actionLoading || course.status === "changes_requested"}
+              onClick={() => handleStatusChange("changes_requested")}
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+            >
+              <AlertCircle className="h-3.5 w-3.5" />
+              {course.status === "changes_requested"
+                ? "Changes Requested"
+                : "Request Changes"}
             </button>
             <button
               type="button"
@@ -269,6 +303,18 @@ export default function AdminCourseDetails({ courseId }) {
         loading={actionLoading}
         onClose={() => setRejectModalOpen(false)}
         onConfirm={handleConfirmReject}
+      />
+
+      {/* Request Changes Modal */}
+      <RejectCourseModal
+        open={changesModalOpen}
+        courseTitle={course?.title}
+        heading="Request Course Changes"
+        confirmLabel="Send Correction Request"
+        placeholder="Describe the changes needed (e.g. update section titles, add prerequisites, improve thumbnail)..."
+        loading={actionLoading}
+        onClose={() => setChangesModalOpen(false)}
+        onConfirm={handleConfirmChanges}
       />
 
       {/* Quiz Overview Modal */}

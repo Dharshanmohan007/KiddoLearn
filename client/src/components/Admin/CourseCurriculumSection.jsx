@@ -27,6 +27,7 @@ export default function CourseCurriculumSection({
   editable = false,
   canEditVideos = true,
   showLessonStatusTabs = false,
+  showModerationStatus: showModerationStatusProp = false,
   adminModeration = null,
   emptyChaptersMessage = "",
   approvalPendingMessage = "",
@@ -51,7 +52,7 @@ export default function CourseCurriculumSection({
   }, [chaptersProp, course]);
 
   const showModerationStatus = Boolean(
-    editable || showLessonStatusTabs || adminModeration
+    showModerationStatusProp || editable || showLessonStatusTabs || adminModeration
   );
   const [lessonStatusFilter, setLessonStatusFilter] = useState("all");
   const effectiveStatusFilter = showLessonStatusTabs ? lessonStatusFilter : "all";

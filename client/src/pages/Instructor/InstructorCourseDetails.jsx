@@ -11,6 +11,7 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Send,
   Trash2,
 } from "lucide-react";
 import InstructorLayout from "../../components/Instructor/InstructorLayout";
@@ -36,6 +37,7 @@ import {
   formatDurationFromSeconds,
   normalizeApiVideo,
   parseDurationToSeconds,
+  resubmitCourseApi,
   syncCourseModerationStateApi,
   updateChapterApi,
   updateInstructorCourseApi,
@@ -93,6 +95,7 @@ export const InstructorCourseDetails = () => {
   const [editCourseModalOpen, setEditCourseModalOpen] = useState(false);
   const [deleteCourseOpen, setDeleteCourseOpen] = useState(false);
   const [deletingCourse, setDeletingCourse] = useState(false);
+  const [resubmitting, setResubmitting] = useState(false);
 
   // Chapter Add / Edit Modal
   const [chapterDialog, setChapterDialog] = useState(null);
@@ -852,6 +855,38 @@ export const InstructorCourseDetails = () => {
                 </a>
               )}
 
+              {course.approvalStatus === "changes_requested" && (
+                <button
+                  type="button"
+                  disabled={resubmitting}
+                  onClick={async () => {
+                    setResubmitting(true);
+                    try {
+                      await resubmitCourseApi(course.id);
+                      setCourse((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              approvalStatus: "pending",
+                              rejectionReason: "",
+                              correctionNote: "",
+                            }
+                          : prev
+                      );
+                      toast.success("Course resubmitted for admin approval!");
+                    } catch (err) {
+                      toast.error(err?.message || "Failed to resubmit course");
+                    } finally {
+                      setResubmitting(false);
+                    }
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {resubmitting ? "Resubmitting..." : "Resubmit for Approval"}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setEditCourseModalOpen(true)}
@@ -872,6 +907,22 @@ export const InstructorCourseDetails = () => {
             </div>
           )}
         </div>
+
+        {!loading && !loadError && course?.approvalStatus === "changes_requested" && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div>
+                <p className="font-bold">Admin Requested Changes</p>
+                <p className="mt-0.5 text-amber-800">
+                  {course.correctionNote ||
+                    course.rejectionReason ||
+                    "Please review and update your course details, then click Resubmit for Approval."}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
 
         {loading ? (
           <div className="flex flex-1 flex-col items-center justify-center py-20 text-sm text-slate-400">
@@ -926,7 +977,8 @@ export const InstructorCourseDetails = () => {
                 chapters={chapters}
                 editable={approved}
                 canEditVideos={approved}
-                showLessonStatusTabs={true}
+                showLessonStatusTabs={false}
+                showModerationStatus={true}
                 approvalPendingMessage={
                   !approved
                     ? "Chapters will enable after admin approval of course"
