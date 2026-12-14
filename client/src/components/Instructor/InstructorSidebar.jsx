@@ -25,6 +25,13 @@ const NAV_ITEMS = [
     icon: LayoutGrid,
   },
   {
+    id: "open-courses",
+    label: "Open Courses",
+    to: "/instructor/open-courses",
+    matchPaths: ["/instructor/open-courses"],
+    icon: Briefcase,
+  },
+  {
     id: "students",
     label: "Students",
     to: "/instructor/students",

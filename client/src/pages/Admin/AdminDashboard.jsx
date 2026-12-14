@@ -7,6 +7,8 @@ import AdminDashboardHome from "../Admin/AdminDashboardHome.jsx";
 import AdminUsers from "../Admin/AdminUsers.jsx";
 import AdminUserManagement from "../Admin/AdminUserManagement.jsx";
 import AdminCourses from "../Admin/AdminCourses.jsx";
+import AdminCreatedCourses from "../Admin/AdminCreatedCourses.jsx";
+import AdminCreatedCourseDetails from "../Admin/AdminCreatedCourseDetails.jsx";
 import AdminLessonApproval from "../Admin/AdminLessonApproval.jsx";
 import AdminFinance from "../Admin/AdminFinance.jsx";
 import AdminInstructorDetails from "../Admin/AdminInstructorDetails.jsx";
@@ -19,6 +21,7 @@ const TAB_PAGES = {
   users: AdminUsers,
   "user-management": AdminUserManagement,
   courses: AdminCourses,
+  "admin-courses": AdminCreatedCourses,
   "lesson-approval": AdminLessonApproval,
   finance: AdminFinance,
 };
@@ -30,6 +33,7 @@ function getRouteInfo(pathname) {
     (tab === "users" ||
       tab === "user-management" ||
       tab === "courses" ||
+      tab === "admin-courses" ||
       tab === "lesson-approval") &&
     segments[1]
       ? segments[1]
@@ -86,6 +90,8 @@ export const AdminDashboard = () => {
               <AdminUserDetails userId={detailId} />
             ) : detailId && activeTab === "courses" ? (
               <AdminCourseDetails courseId={detailId} />
+            ) : detailId && activeTab === "admin-courses" ? (
+              <AdminCreatedCourseDetails courseId={detailId} />
             ) : detailId && activeTab === "lesson-approval" ? (
               <AdminLessonApprovalDetails courseId={detailId} />
             ) : (

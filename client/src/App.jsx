@@ -13,6 +13,8 @@ import StudentQuizAttempt from "./pages/User/StudentQuizAttempt";
 import StudentCourseCertificate from "./pages/User/StudentCourseCertificate";
 import InstructorDashboard from "./pages/Instructor/InstructorDashboard";
 import InstructorCourses from "./pages/Instructor/InstructorCourses";
+import InstructorOpenCourses from "./pages/Instructor/InstructorOpenCourses";
+import InstructorOpenCourseDetails from "./pages/Instructor/InstructorOpenCourseDetails";
 import InstructorCourseDetails from "./pages/Instructor/InstructorCourseDetails";
 import InstructorManageCourses from "./pages/Instructor/InstructorManageCourses";
 import InstructorQuizBuilder from "./pages/Instructor/InstructorQuizBuilder";
@@ -156,6 +158,22 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={["instructor"]}>
               <InstructorCourses />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor/open-courses"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorOpenCourses />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor/open-courses/:courseId"
+          element={
+            <ProtectedRoute allowedRoles={["instructor"]}>
+              <InstructorOpenCourseDetails />
             </ProtectedRoute>
           }
         />

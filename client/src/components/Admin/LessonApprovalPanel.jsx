@@ -89,6 +89,7 @@ export const LessonApprovalPanel = () => {
   };
 
   const filteredCourses = courses.filter((c) => {
+    if ((Number(c.uploadedVideosCount) || 0) <= 0) return false;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return c.title.toLowerCase().includes(q);
@@ -193,7 +194,7 @@ export const LessonApprovalPanel = () => {
             ) : (
               <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 sm:p-6 xl:grid-cols-4">
                 {filteredCourses.map((course) => {
-                  const totalLessons = Number(course.lecturesCount) || 0;
+                  const totalLessons = Number(course.uploadedVideosCount) || 0;
                   const approvedLessons = Number(course.approvedVideosCount) || 0;
                   const allApproved =
                     totalLessons > 0 && approvedLessons === totalLessons;
@@ -360,7 +361,7 @@ export const LessonApprovalPanel = () => {
                   </tr>
                 ) : (
                   filteredCourses.map((course) => {
-                    const totalLessons = Number(course.lecturesCount) || 0;
+                    const totalLessons = Number(course.uploadedVideosCount) || 0;
                     const approvedLessons =
                       Number(course.approvedVideosCount) || 0;
                     const allApproved =

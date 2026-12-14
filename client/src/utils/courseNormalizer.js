@@ -144,6 +144,7 @@ export function normalizeCourse(doc) {
         ? formatDurationSeconds(doc.totalDuration)
         : doc.duration || "Intro Preview",
     lecturesCount: doc.lecturesCount ?? 0,
+    uploadedVideosCount: doc.uploadedVideosCount ?? doc.lecturesCount ?? 0,
     rating: avgRatingNum > 0 ? avgRatingNum.toFixed(1) : "0.0",
     reviewsCount: revCount,
     reviews: revCount.toLocaleString("en-IN"),
