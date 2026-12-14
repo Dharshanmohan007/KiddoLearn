@@ -15,7 +15,9 @@ import {
   ArrowLeft,
   FileText,
   Link2,
+  Search,
 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 import {
   formatFileSize,
   readImageFilePreview,
@@ -289,6 +291,11 @@ function CreateCourseModalDialog({
   onSaveDraft,
   initialCourse = null,
 }) {
+  const { user } = useAuth();
+  const currentUserName =
+    `${user?.profile?.firstName || ""} ${user?.profile?.lastName || ""}`.trim() ||
+    user?.email ||
+    "";
   const [currentStep, setCurrentStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -299,9 +306,46 @@ function CreateCourseModalDialog({
   const [subHeading, setSubHeading] = useState(
     () => initialCourse?.description || initialCourse?.subHeading || ""
   );
-  const [authors, setAuthors] = useState(() =>
-    toInputList(initialCourse?.authors)
-  );
+  const [authors, setAuthors] = useState(() => {
+    const existing = (initialCourse?.authors || [])
+      .map((a) => String(a || "").trim())
+      .filter(Boolean);
+    if (existing.length > 0) return existing;
+    return currentUserName ? [currentUserName] : [];
+  });
+  const [authorSearch, setAuthorSearch] = useState("");
+  const [authorResults, setAuthorResults] = useState([]);
+  const [authorDropdownOpen, setAuthorDropdownOpen] = useState(false);
+
+  useEffect(() => {
+    if (!authorDropdownOpen) return undefined;
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const token = localStorage.getItem("kiddo_key");
+        const baseUrl =
+          import.meta.env.VITE_API_BASE_URL || "http://localhost:9005/api";
+        const res = await fetch(
+          `${baseUrl}/auth/instructors/search?q=${encodeURIComponent(authorSearch.trim())}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+        const json = await res.json();
+        if (active && res.ok && json.success) {
+          setAuthorResults(json.data || []);
+        }
+      } catch {
+        // Ignore search error
+      }
+    }, 200);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [authorSearch, authorDropdownOpen]);
   const [languages, setLanguages] = useState(() =>
     Array.isArray(initialCourse?.languages) ? initialCourse.languages : []
   );
@@ -931,14 +975,106 @@ function CreateCourseModalDialog({
               </div>
 
               {/* 4. Authors */}
-              <StepperDynamicList
-                sectionLabel="Course Authors"
-                question="Add everyone who created this course"
-                items={authors}
-                setItems={setAuthors}
-                placeholder="Enter author name"
-                addLabel="Add Another Author"
-              />
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                    Course Authors
+                  </span>
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#f0440a]">
+                    {authors.length} added
+                  </span>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                  <label className="mb-3 block text-xs font-medium text-slate-600">
+                    Select instructors from KiddoLearn who created this course
+                  </label>
+
+                  {authors.length > 0 && (
+                    <div className="mb-3 flex flex-wrap gap-2">
+                      {authors.map((authorName) => (
+                        <span
+                          key={authorName}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#f0440a]/25 bg-white px-3 py-1 text-xs font-semibold text-slate-800 shadow-2xs"
+                        >
+                          <span>{authorName}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAuthors((prev) =>
+                                prev.filter((a) => a !== authorName)
+                              )
+                            }
+                            aria-label={`Remove ${authorName}`}
+                            className="cursor-pointer rounded-full p-0.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                          >
+                            <X size={12} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="relative">
+                    <Search
+                      size={14}
+                      className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                    />
+                    <input
+                      type="text"
+                      value={authorSearch}
+                      onFocus={() => setAuthorDropdownOpen(true)}
+                      onBlur={() =>
+                        setTimeout(() => setAuthorDropdownOpen(false), 180)
+                      }
+                      onChange={(e) => {
+                        setAuthorSearch(e.target.value);
+                        setAuthorDropdownOpen(true);
+                      }}
+                      placeholder="Search and add instructor..."
+                      className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition focus:border-[#f0440a]"
+                    />
+
+                    {authorDropdownOpen && (
+                      <div className="absolute left-0 right-0 top-full z-20 mt-1.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                        {authorResults.filter((r) => !authors.includes(r.name))
+                          .length === 0 ? (
+                          <p className="px-3 py-2 text-xs text-slate-400">
+                            No matching instructors found.
+                          </p>
+                        ) : (
+                          authorResults
+                            .filter((r) => !authors.includes(r.name))
+                            .map((inst) => (
+                              <button
+                                key={inst.id}
+                                type="button"
+                                onMouseDown={(e) => {
+                                  e.preventDefault();
+                                  setAuthors((prev) =>
+                                    prev.includes(inst.name)
+                                      ? prev
+                                      : [...prev, inst.name]
+                                  );
+                                  setAuthorSearch("");
+                                  setAuthorDropdownOpen(false);
+                                }}
+                                className="flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition hover:bg-slate-50"
+                              >
+                                <span className="font-semibold text-slate-800">
+                                  {inst.name}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  {inst.email}
+                                </span>
+                              </button>
+                            ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
 
               {/* 5 & 6. Media (Thumbnail & Introduction Video) */}
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
