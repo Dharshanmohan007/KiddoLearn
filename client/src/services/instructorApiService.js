@@ -672,9 +672,34 @@ export const fetchCourseById = async (courseId, user = null) => {
 };
 
 export const createInstructorCourseApi = async (payload, user = null) => {
+  let requestBody = payload;
+  if (payload && !(payload instanceof FormData)) {
+    const fd = new FormData();
+    Object.entries(payload).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        if (
+          key === "thumbnailPreview" &&
+          typeof value === "string" &&
+          value.startsWith("data:")
+        ) {
+          return;
+        }
+        if (value instanceof File) {
+          fd.append(key, value);
+        } else {
+          fd.append(
+            key,
+            typeof value === "object" ? JSON.stringify(value) : String(value)
+          );
+        }
+      }
+    });
+    requestBody = fd;
+  }
+
   const res = await requestJson("/courses", {
     method: "POST",
-    body: payload,
+    body: requestBody,
   });
   const obj = unwrapObject(res, ["course"]);
   return normalizeApiCourse(obj, user);
